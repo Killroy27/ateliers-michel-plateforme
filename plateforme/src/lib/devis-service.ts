@@ -4,7 +4,7 @@ import { createElement, type ReactElement } from 'react'
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
 import type { PrismaClient } from '@/generated/prisma/client'
 import { ErreurMetier, exigerContact } from './acces'
-import type { FicheCalculee } from './calcul/types'
+import type { FicheCalculee, Intervention } from './calcul/types'
 import { configEmail, destinataireEffectif, transportSmtp, verifierAdresse, type ConfigEmail, type TransportEmail } from './email'
 import { parametresAtelier } from './fiche-service'
 import { redigerEmailDevis } from './ia/assistant'
@@ -61,7 +61,8 @@ async function donneesPdf(db: PrismaClient, s: Session, devisId: string, ficheId
     db.regleTva.findMany({ where: { atelierId: s.atelierId, code: { in: [...new Set(resultat.lignes.map((l) => l.regleTva))] } } }),
   ])
   return {
-    numero: devis.numero, date: devis.creeLe, validiteJours: params.validiteJours, acomptePct: params.acomptePct, tauxHoraireCents: params.tauxHoraireCents,
+    numero: devis.numero, version: devis.version, intervention: (fiche.entree as { contexte?: { intervention?: Intervention | null } }).contexte?.intervention ?? null,
+    date: devis.creeLe, validiteJours: params.validiteJours, acomptePct: params.acomptePct, tauxHoraireCents: params.tauxHoraireCents,
     atelier, client: contact, commercial, fiche: resultat, regles,
   }
 }

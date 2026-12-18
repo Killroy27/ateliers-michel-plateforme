@@ -81,6 +81,71 @@ const LIGNES: Ligne[] = [
   { prenom: 'Noah', nom: 'Fontaine', ville: 'Angers', adresse: '10 rue Plantagenêt, 49100 Angers', resp: 'bruno', origine: 'Téléphone', cree: 0 },
 ]
 
+/* ------------------------------------------------------------------ */
+/* Chiffrage des devis de démo par le vrai moteur (relevé → fiche → devis) */
+/* ------------------------------------------------------------------ */
+
+type O = { ref: string; q: number; l: number; h: number }
+const LOTS: O[][] = [
+  [{ ref: 'PVC-FEN-CONF-04', q: 4, l: 125, h: 120 }],
+  [{ ref: 'BOIS-FEN-CHENE-06', q: 3, l: 135, h: 100 }, { ref: 'BOIS-PORTE-MASSIF-07', q: 1, l: 90, h: 215 }],
+  [{ ref: 'VR-SOLAIRE-BUB-08', q: 5, l: 120, h: 120 }],
+  [{ ref: 'KL-BAIE-ALU-02', q: 1, l: 210, h: 215 }, { ref: 'KL-FEN-ALU-01', q: 2, l: 115, h: 100 }],
+  [{ ref: 'PVC-PORTE-FEN-05', q: 2, l: 120, h: 215 }, { ref: 'PVC-OSCILLO-015', q: 2, l: 95, h: 80 }],
+  [{ ref: 'KL-PORTE-ALU-03', q: 1, l: 90, h: 215 }, { ref: 'PVC-FEN-CONF-04', q: 2, l: 125, h: 120 }],
+  [{ ref: 'BOIS-FEN-MELEZE-13', q: 6, l: 145, h: 110 }, { ref: 'VR-ELEC-SOMFY-09', q: 1, l: 210, h: 215 }],
+  [{ ref: 'AGENC-DRESSING-10', q: 1, l: 250, h: 200 }, { ref: 'KL-BAIE-GALAND-14', q: 1, l: 150, h: 215 }],
+]
+/** Ouvrages imposés par le scénario (prix fournisseur à confirmer sur la baie grande dimension). */
+const IMPOSES: Record<string, O[]> = {
+  'DEV-2612-038': [{ ref: 'KL-BAIE-XL-16', q: 1, l: 238, h: 214 }, { ref: 'PVC-FEN-CONF-04', q: 2, l: 125, h: 120 }],
+  'DEV-2612-037': [{ ref: 'KL-BAIE-XL-16', q: 1, l: 238, h: 214 }, { ref: 'KL-FEN-ALU-01', q: 3, l: 115, h: 100 }],
+}
+const NOTES = [
+  'Maison années 70, menuiseries d’origine en simple vitrage. Client sensible à l’isolation phonique côté rue.',
+  'Rénovation sur dormant existant. Appuis en bon état, prévoir habillage extérieur blanc.',
+  'Accès par le jardin, stationnement facile devant la maison. Client présent le matin uniquement.',
+  'Appartement au 2e avec ascenseur. Copropriété : couleur extérieure imposée (RAL 7016).',
+]
+
+/**
+ * Donne à chaque devis de démo une vraie fiche de calcul : relevé confirmé, calcul et validation par le moteur,
+ * puis rattachement de la fiche au devis existant (numéro, statut et dates conservés ; totaux = ceux du moteur).
+ */
+export async function chiffrerDevisDemo(prisma: PrismaClient): Promise<number> {
+  const { actionFiche } = await import('../src/lib/fiche-service')
+  const { CONTEXTE_VIDE } = await import('../src/lib/releve-service')
+  const s = { userId: 'bruno', atelierId: ATELIER, role: 'ADMIN' as const }
+  const devis = await prisma.devis.findMany({ where: { atelierId: ATELIER, ficheId: null }, orderBy: { numero: 'asc' } })
+  let n = 0
+  for (const [i, d] of devis.entries()) {
+    const contact = await prisma.contact.findUniqueOrThrow({ where: { id: d.contactId } })
+    const avant = new Date(d.creeLe.getTime() - 3 * 3600000)
+    const r = await prisma.releve.create({ data: {
+      atelierId: ATELIER, contactId: contact.id, auteurId: d.responsableId, statut: 'OUVRAGES_VALIDES', photos: [], notes: NOTES[i % NOTES.length],
+      contexte: { ...CONTEXTE_VIDE, batiment: i % 4 === 3 ? 'Appartement' : 'Maison', intervention: i % 3 === 0 ? 'DEPOSE_TOTALE' : 'RENOVATION',
+        etage: i % 4 === 3 ? 2 : 0, logementPlus2Ans: true, nbPoseurs: 2, trajet: { minutes: 15 + (i * 7) % 35, km: 8 + (i * 11) % 40 }, trajetCalcule: true, etape: 6 },
+      creeLe: avant, majLe: avant,
+    } })
+    const lot = IMPOSES[d.numero] ?? LOTS[i % LOTS.length]
+    for (const [k, o] of lot.entries()) {
+      const g = await prisma.gamme.findFirstOrThrow({ where: { atelierId: ATELIER, ref: o.ref } })
+      await prisma.ouvrage.create({ data: { releveId: r.id, ordre: k, gammeRef: o.ref, designation: g.designation, quantite: o.q, largeurCm: o.l, hauteurCm: o.h, confirme: true } })
+    }
+    await prisma.releve.update({ where: { id: r.id }, data: { majLe: avant } })
+    await actionFiche(prisma, s, r.id, { action: 'calculer' }, d.creeLe)
+    const f = await actionFiche(prisma, s, r.id, { action: 'valider' }, d.creeLe)
+    const cree = await prisma.devis.findUniqueOrThrow({ where: { ficheId: f.id } })
+    await prisma.demandePrix.deleteMany({ where: { devisId: cree.id } })
+    await prisma.devis.delete({ where: { id: cree.id } })
+    await prisma.devis.update({ where: { id: d.id }, data: {
+      ficheId: f.id, totalHtCents: cree.totalHtCents, totalTtcCents: cree.totalTtcCents, tauxTvaPrincipal: cree.tauxTvaPrincipal,
+    } })
+    n++
+  }
+  return n
+}
+
 export async function seederEtendu(prisma: PrismaClient, aujourdHui: Date = new Date()): Promise<number> {
   const A = aujourdHui
   for (const [i, l] of LIGNES.entries()) {

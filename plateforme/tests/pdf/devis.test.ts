@@ -12,7 +12,7 @@ beforeAll(async () => { db = await preparerBaseTest('pdf') }, 120000)
 afterAll(async () => { await db?.$disconnect() })
 
 describe('devis PDF', () => {
-  test('scénario 1 : 3 pages, total et mention TVA réduite', async () => {
+  test('scénario 1 : mise en page continue, objet, version, accord et rétractation', async () => {
     const id = await releveScenario1(db)
     await actionFiche(db, BRUNO, id, { action: 'calculer' }, new Date('2026-12-18T10:00:00'))
     const f = await actionFiche(db, BRUNO, id, { action: 'valider' }, new Date('2026-12-18T10:00:00'))
@@ -20,7 +20,14 @@ describe('devis PDF', () => {
     const pdf = await genererPdfDevis(db, BRUNO, d.id)
     expect(pdf.subarray(0, 4).toString()).toBe('%PDF')
     const { pages, texte } = lirePdf(pdf)
-    expect(pages).toBe(3)
+    expect(pages).toBeGreaterThanOrEqual(2)
+    expect(pages).toBeLessThanOrEqual(3)
+    expect(texte).toMatch(/Objet/)
+    expect(texte).toMatch(/d[ée]pose totale/i)
+    expect(texte).toContain(`${d.numero} · v1`)
+    expect(texte).toMatch(/Bon pour accord/)
+    expect(texte).toMatch(/Formulaire de r[ée]tractation/)
+    expect(texte).toMatch(/Page 1 \/ \d/)
     const compact = texte.replace(/\s/g, '')
     expect(compact).toContain('2110,49')
     expect(compact).toContain('5,5')

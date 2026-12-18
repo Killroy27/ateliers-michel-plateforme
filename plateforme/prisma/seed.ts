@@ -196,9 +196,10 @@ async function main() {
   await seeder(prisma, new Date())
   // Jeu élargi pour la démo (`--base` pour ne charger que le jeu des tests).
   if (!process.argv.includes('--base')) {
-    const { seederEtendu } = await import('./seed-etendu')
+    const { seederEtendu, chiffrerDevisDemo } = await import('./seed-etendu')
     const n = await seederEtendu(prisma, new Date())
     console.log(`${n} contacts supplémentaires.`)
+    console.log(`${await chiffrerDevisDemo(prisma)} devis chiffrés par le moteur.`)
   }
   await prisma.$disconnect()
   console.log('Données de démo chargées.')
