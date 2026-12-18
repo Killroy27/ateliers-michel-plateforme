@@ -55,7 +55,7 @@ export default async function Performances({ searchParams }: PageProps<'/perform
   const f = st.fournisseur
   const suivi: [string, string, string][] = [
     ['Envois indicatifs', String(f.envoisIndicatifs), 'Devis envoyés avant confirmation.'],
-    ['Réponse moyenne', f.reponseMoyenneJours === null ? '— j' : `${fmt8(f.reponseMoyenneJours)} j`, 'Jours entre demande et réponse.'],
+    ['Réponse moyenne', f.reponseMoyenneJours === null ? '—' : `${fmt8(f.reponseMoyenneJours)} j`, 'Jours entre demande et réponse.'],
     ['Versions révisées', f.versionsReviseesPct === null ? '—' : `${fmt8(f.versionsReviseesPct)} %`, 'Part des confirmations qui dépassent un seuil.'],
     ['Montant absorbé HT', money2(f.montantAbsorbeHtCents), 'Surcoût conservé par l’entreprise.'],
     ['Produits préférés', f.produitsPreferesPct === null ? '—' : `${fmt8(f.produitsPreferesPct)} %`, 'Part correspondant au premier choix actuel.'],
@@ -88,16 +88,18 @@ export default async function Performances({ searchParams }: PageProps<'/perform
             </div>
           ))}
           <small>Les signatures directes sont comptées dans le taux de transformation global.</small>
-          <p>Temps moyen de création · {st.creationMoyenneMinutes === null ? '—' : fmt8(st.creationMoyenneMinutes)} min (contre 75 min à la main)</p>
-          <Pair a="Montant moyen HT" b={st.montantMoyenEnvoyeHtCents === null ? '—' : money2(st.montantMoyenEnvoyeHtCents)} />
-          <Pair a="Délai de signature" b={st.delaiSignatureJours === null ? '— j' : `${fmt8(st.delaiSignatureJours)} j`} />
-          <Pair a="Refus" b={st.motifsRefus.join(', ') || '—'} />
-          <Pair a="Expirés" b={st.expires} />
+          <div className="part breakdown">
+            <Pair a="Temps moyen de création" b={st.creationMoyenneMinutes === null ? '—' : `${fmt8(st.creationMoyenneMinutes)} min · contre 75 min à la main`} />
+            <Pair a="Montant moyen HT" b={st.montantMoyenEnvoyeHtCents === null ? '—' : money2(st.montantMoyenEnvoyeHtCents)} />
+            <Pair a="Délai de signature" b={st.delaiSignatureJours === null ? '—' : `${fmt8(st.delaiSignatureJours)} j`} />
+            <Pair a="Motifs de refus" b={[...new Set(st.motifsRefus)].join(', ') || '—'} />
+            <Pair a="Expirés" b={st.expires} />
+          </div>
         </Box>
         <Box>
           <h2>Suivi fournisseur</h2>
           {suivi.map(([t, v, a]) => (
-            <details className="part" key={t}><summary>{t} ⓘ · <b>{v}</b></summary><p>{a}</p></details>
+            <details className="part" key={t}><summary><span>{t}</span><b>{v}</b></summary><p>{a}</p></details>
           ))}
         </Box>
       </div>

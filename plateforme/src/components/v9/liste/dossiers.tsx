@@ -59,7 +59,7 @@ export function Ligne({ d, carte = false, doublon }: { d: Dossier; carte?: boole
         {d.aDevis && <EtiquettePrix d={d} />}
       </span>
       <span className={`next6 ${d.aRelancer ? 'late8' : ''}`}>{d.prochaineAction}</span>
-      <b>{d.aDevis ? money2(d.totalTtcCents ?? 0) : '—'}</b>
+      {d.aDevis ? <b>{money2(d.totalTtcCents ?? 0)}</b> : carte ? <span /> : <small>Sans devis</small>}
     </Clic>
   )
 }
@@ -106,7 +106,7 @@ export function ListeDossiers({ page, dossiers, filtre, kanban, responsable, dou
                   return (
                     <section key={e.cle}>
                       <div className="between"><b>{e.libelle}</b><Pill>{groupe.length}</Pill></div>
-                      <p>{money2(groupe.reduce((t, d) => t + (d.totalTtcCents ?? 0), 0))}</p>
+                      {(() => { const total = groupe.reduce((t, d) => t + (d.totalTtcCents ?? 0), 0); return <p className={total ? '' : 'vide8'}>{total ? money2(total) : 'Pas encore chiffré'}</p> })()}
                       {groupe.map((d) => <Ligne key={d.contactId} d={d} carte doublon={doublon} />)}
                     </section>
                   )

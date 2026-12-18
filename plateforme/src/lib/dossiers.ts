@@ -352,12 +352,3 @@ export async function creerContact(db: PrismaClient, s: Session, c: NouveauConta
   if (!(await db.utilisateur.findFirst({ where: { id: responsableId, atelierId: s.atelierId } }))) throw new ErreurMetier('RESPONSABLE', 'Responsable inconnu')
   return db.contact.create({ data: { ...data, atelierId: s.atelierId, responsableId } })
 }
-
-/* ---- Types de l'ancien écran (composants `src/components/dossiers/*`, `src/components/Recherche.tsx`), conservés pour la compilation. ---- */
-/** @deprecated ancien écran (8 étapes) */
-export type EtapeDossier = 'NOUVEAU_CONTACT' | 'RDV_PLANIFIE' | 'RELEVE_EFFECTUE' | 'DEVIS_ENVOYE' | 'RELANCE' | 'SIGNE' | 'REFUSE' | 'EXPIRE'
-/** @deprecated ancien écran */
-export interface DossierLigne {
-  contactId: string; client: string; ville: string; responsable: string; etape: EtapeDossier; numero?: string
-  totalTtcCents?: number; badgePrix?: string; prochaineAction: string; urgent: boolean
-}

@@ -57,6 +57,7 @@ export function useDossier() {
   const { ouvrir, toast } = useCoque()
   const nav = {
     async detail(contactId: string) {
+      ouvrir({ titre: 'Dossier', corps: <div className="chargement8" aria-busy="true" aria-label="Chargement du dossier"><i /><i /><i /><i /></div>, classe: 'drawer8' })
       try {
         const { dossier } = await appeler<{ dossier: DetailDossier }>(`/api/dossiers/${contactId}`)
         ouvrir({ titre: dossier.contact.nom, corps: <Panneau d={dossier} />, classe: 'drawer8' })

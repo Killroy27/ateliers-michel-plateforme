@@ -1,6 +1,5 @@
 'use client'
 import { useState } from 'react'
-import { boutonPrincipal, carte, champ, etiquette } from '../ui/styles'
 
 type Categorie = 'FENETRE' | 'PORTE_FENETRE' | 'BAIE' | 'PORTE_ENTREE' | 'VOLET' | 'AGENCEMENT'
 interface Ligne {
@@ -56,60 +55,59 @@ export function ImportTarif({ fournisseurs }: { fournisseurs: { id: string; nom:
   const valides = lignes ? lignes.filter((l, i) => coches.has(i) && !l.erreurs.length).length : 0
 
   return (
-    <div className="space-y-4">
-      <section className={`${carte} grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end`}>
-        <label className="block"><span className={etiquette}>Fournisseur</span>
-          <select className={champ} value={fournisseurId} onChange={(e) => setFournisseurId(e.target.value)}>
+    <div className="import8">
+      <section className="card pad import8-choix">
+        <label>Fournisseur
+          <select value={fournisseurId} onChange={(e) => setFournisseurId(e.target.value)}>
             {fournisseurs.map((f) => <option key={f.id} value={f.id}>{f.nom}</option>)}
           </select></label>
-        <label className="block"><span className={etiquette}>Tarif (Excel, CSV ou PDF)</span>
-          <input type="file" accept=".xlsx,.xls,.csv,.pdf" className={champ} onChange={(e) => setFichier(e.target.files?.[0] ?? null)} /></label>
-        <button className={boutonPrincipal} disabled={!fichier || info.occupe} onClick={analyser}>{info.occupe ? 'Lecture…' : 'Lire le tarif'}</button>
+        <label>Tarif (Excel, CSV ou PDF)
+          <input type="file" accept=".xlsx,.xls,.csv,.pdf" onChange={(e) => setFichier(e.target.files?.[0] ?? null)} /></label>
+        <button type="button" className="action" disabled={!fichier || info.occupe} onClick={analyser}>{info.occupe ? 'Lecture…' : 'Lire le tarif'}</button>
       </section>
-      {info.ok && <p className="text-sm text-gris">{info.ok}</p>}
-      {info.erreur && <p className="text-sm text-red-600">{info.erreur}</p>}
+      {info.ok && <p className="note">{info.ok}</p>}
+      {info.erreur && <p className="reject8">{info.erreur}</p>}
 
       {lignes && lignes.length > 0 && (
-        <section className={`${carte} space-y-3 overflow-x-auto`}>
-          <table className="w-full min-w-[60rem] text-sm">
-            <thead className="text-left text-xs text-gris">
-              <tr><th className="p-2"><input type="checkbox" aria-label="Tout cocher" checked={coches.size === lignes.length}
+        <section className="card pad">
+          <div className="import8-table"><table>
+            <thead>
+              <tr><th><input type="checkbox" aria-label="Tout cocher" checked={coches.size === lignes.length}
                 onChange={(e) => setCoches(e.target.checked ? new Set(lignes.map((_, i) => i)) : new Set())} /></th>
-                <th className="p-2">Réf.</th><th className="p-2">Fournisseur</th><th className="p-2">Désignation</th><th className="p-2">Catégorie</th><th className="p-2">Prix achat HT (€)</th>
-                <th className="p-2">L (cm)</th><th className="p-2">H (cm)</th><th className="p-2">Uw</th><th className="p-2">Pose (h)</th><th className="p-2">État</th></tr>
+                <th>Réf.</th><th>Fournisseur</th><th>Désignation</th><th>Catégorie</th><th>Prix achat HT (€)</th>
+                <th>L (cm)</th><th>H (cm)</th><th>Uw</th><th>Pose (h)</th><th>État</th></tr>
             </thead>
             <tbody>
               {lignes.map((l, i) => {
                 const invalide = l.erreurs.length > 0
-                const c = `${champ} px-2 py-1`
-                return (
-                  <tr key={i} className={`border-t border-ligne align-top ${invalide ? 'bg-red-50' : ''}`}>
-                    <td className="p-2"><input type="checkbox" aria-label={`Importer ${l.ref}`} checked={coches.has(i)} onChange={(e) => {
+                                return (
+                  <tr key={i} className={invalide ? 'invalide8' : ''}>
+                    <td><input type="checkbox" aria-label={`Importer ${l.ref}`} checked={coches.has(i)} onChange={(e) => {
                       const n = new Set(coches); if (e.target.checked) n.add(i); else n.delete(i); setCoches(n) }} /></td>
-                    <td className="p-2 font-semibold">{l.ref}{l.page ? <span className="block text-xs font-normal text-gris">p. {l.page}</span> : null}</td>
-                    <td className="p-2">{(() => {
+                    <td><b>{l.ref}</b>{l.page ? <small>p. {l.page}</small> : null}</td>
+                    <td>{(() => {
                       const nom = l.fournisseur || fournisseurs.find((f) => f.id === fournisseurId)?.nom || '—'
                       const connu = !l.fournisseur || fournisseurs.some((f) => normaliser(f.nom) === normaliser(l.fournisseur!))
-                      return connu ? nom : <span className="text-red-700" title="Fournisseur absent de vos fiches : la ligne sera rejetée">{nom} ⚠</span>
+                      return connu ? nom : <span className="up8" title="Fournisseur absent de vos fiches : la ligne sera rejetée">{nom} ⚠</span>
                     })()}</td>
-                    <td className="p-2"><input className={c} value={l.designation} onChange={(e) => modifier(i, { designation: e.target.value })} /></td>
-                    <td className="p-2"><select className={c} value={l.categorie ?? ''} onChange={(e) => modifier(i, { categorie: (e.target.value || null) as Categorie | null })}>
+                    <td><input value={l.designation} onChange={(e) => modifier(i, { designation: e.target.value })} /></td>
+                    <td><select value={l.categorie ?? ''} onChange={(e) => modifier(i, { categorie: (e.target.value || null) as Categorie | null })}>
                       <option value="">—</option>{Object.entries(CATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-                    <td className="p-2"><input className={`${c} w-24`} inputMode="decimal" defaultValue={l.prixAchatHtCents === null ? '' : String(l.prixAchatHtCents / 100)}
+                    <td><input className="n8" inputMode="decimal" defaultValue={l.prixAchatHtCents === null ? '' : String(l.prixAchatHtCents / 100)}
                       onChange={(e) => { const n = num(e.target.value); modifier(i, { prixAchatHtCents: n === null ? null : Math.round(n * 100) }) }} /></td>
-                    <td className="p-2"><input className={`${c} w-16`} inputMode="decimal" defaultValue={l.largeurStdCm ?? ''} onChange={(e) => modifier(i, { largeurStdCm: num(e.target.value) })} /></td>
-                    <td className="p-2"><input className={`${c} w-16`} inputMode="decimal" defaultValue={l.hauteurStdCm ?? ''} onChange={(e) => modifier(i, { hauteurStdCm: num(e.target.value) })} /></td>
-                    <td className="p-2"><input className={`${c} w-14`} inputMode="decimal" defaultValue={l.uw ?? ''} onChange={(e) => modifier(i, { uw: num(e.target.value) })} /></td>
-                    <td className="p-2"><input className={`${c} w-14`} inputMode="decimal" defaultValue={l.tempsPoseH ?? ''} onChange={(e) => modifier(i, { tempsPoseH: num(e.target.value) })} /></td>
-                    <td className="p-2 text-xs">{invalide ? <span className="text-red-600">{l.erreurs.join(' · ')}</span> : <span className="text-gris">{l.existe ? 'Mise à jour' : 'Nouvelle'}</span>}</td>
+                    <td><input className="n8" inputMode="decimal" defaultValue={l.largeurStdCm ?? ''} onChange={(e) => modifier(i, { largeurStdCm: num(e.target.value) })} /></td>
+                    <td><input className="n8" inputMode="decimal" defaultValue={l.hauteurStdCm ?? ''} onChange={(e) => modifier(i, { hauteurStdCm: num(e.target.value) })} /></td>
+                    <td><input className="n8" inputMode="decimal" defaultValue={l.uw ?? ''} onChange={(e) => modifier(i, { uw: num(e.target.value) })} /></td>
+                    <td><input className="n8" inputMode="decimal" defaultValue={l.tempsPoseH ?? ''} onChange={(e) => modifier(i, { tempsPoseH: num(e.target.value) })} /></td>
+                    <td>{invalide ? <small className="up8">{l.erreurs.join(' · ')}</small> : <small>{l.existe ? 'Mise à jour' : 'Nouvelle'}</small>}</td>
                   </tr>
                 )
               })}
             </tbody>
-          </table>
-          <div className="flex flex-wrap items-center gap-3">
-            <button className={boutonPrincipal} disabled={!valides || info.occupe} onClick={importer}>Importer la sélection ({valides})</button>
-            <span className="text-xs text-gris">Rien n’est enregistré avant ce clic. Les lignes en rouge sont ignorées.</span>
+          </table></div>
+          <div className="pills import8-fin">
+            <button type="button" className="action" disabled={!valides || info.occupe} onClick={importer}>Importer la sélection ({valides})</button>
+            <small>Rien n’est enregistré avant ce clic. Les lignes en rouge sont ignorées.</small>
           </div>
         </section>
       )}

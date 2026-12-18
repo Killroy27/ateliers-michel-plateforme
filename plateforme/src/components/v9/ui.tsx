@@ -67,7 +67,8 @@ export function Entete({ titre, sousTitre, date }: { titre: ReactNode; sousTitre
 /** Pied de page de chaque écran. */
 export function Pied({ date }: { date: string }) {
   // Phrase « La démo se réinitialise au rechargement » retirée : ici les données sont enregistrées.
-  return <footer>Mode démo · Données fictives au {date} · Aucune transmission externe.</footer>
+  // « Aucune transmission externe » retiré : l'IA (Gemini, Groq) et l'envoi SMTP, quand ils sont configurés, transmettent des données fictives.
+  return <footer>Mode démo · Données fictives au {date}.</footer>
 }
 
 /** Formats de la maquette. */

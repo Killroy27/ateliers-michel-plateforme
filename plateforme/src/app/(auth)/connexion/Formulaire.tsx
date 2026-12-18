@@ -19,7 +19,7 @@ export function FormulaireConnexion({ profils }: { profils: Profil[] }) {
         {profils.map((p) => (
           <button key={p.id} type="button" className={`visit${email === p.email ? ' chosen' : ''}`} onClick={() => choisir(p)}>
             <span className="avatar">{p.prenom[0]}</span>
-            <span className="grow"><b>{p.prenom}</b><small>{p.role}</small></span>
+            <span className="grow"><b>{p.prenom}</b><small>{p.role.split(' · ')[0]}</small></span>
             <Icone i={9} />
           </button>
         ))}

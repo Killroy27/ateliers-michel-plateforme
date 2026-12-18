@@ -120,7 +120,8 @@ export async function chiffrerDevisDemo(prisma: PrismaClient): Promise<number> {
   let n = 0
   for (const [i, d] of devis.entries()) {
     const contact = await prisma.contact.findUniqueOrThrow({ where: { id: d.contactId } })
-    const avant = new Date(d.creeLe.getTime() - 3 * 3600000)
+    // Durée réaliste de saisie avec l’outil : 18 à 34 min du début du relevé à la validation (contre 75 min à la main).
+    const avant = new Date(d.creeLe.getTime() - (18 + (i * 7) % 17) * 60000)
     const r = await prisma.releve.create({ data: {
       atelierId: ATELIER, contactId: contact.id, auteurId: d.responsableId, statut: 'OUVRAGES_VALIDES', photos: [], notes: NOTES[i % NOTES.length],
       contexte: { ...CONTEXTE_VIDE, batiment: i % 4 === 3 ? 'Appartement' : 'Maison', intervention: i % 3 === 0 ? 'DEPOSE_TOTALE' : 'RENOVATION',

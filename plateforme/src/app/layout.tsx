@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./v9.css";
+import "./finition.css";
 
 export const metadata: Metadata = {
   title: "Ma journée · Ateliers Michel",
