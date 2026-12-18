@@ -21,6 +21,20 @@ export interface InfoAppel { devisId: string; contactId: string; nom: string; co
 /** Brouillons du message par devis (la maquette les garde sur l'objet devis le temps de la session). */
 const brouillons = new Map<string, { destinataire: string; objet: string; texte: string }>()
 
+/** Messages demandés en avance (la rédaction IA prend quelques secondes) : un seul appel par devis. */
+const messagesEnCours = new Map<string, Promise<{ message: Message }>>()
+
+/** Lance la rédaction du message dès que le devis est affiché : il est prêt quand on clique. */
+export function prechargerMessage(devisId: string): Promise<{ message: Message }> {
+  let p = messagesEnCours.get(devisId)
+  if (!p) {
+    p = appeler<{ message: Message }>(`/api/devis/${devisId}/email`)
+    p.catch(() => messagesEnCours.delete(devisId))
+    messagesEnCours.set(devisId, p)
+  }
+  return p
+}
+
 /** `comm8(a)` : téléphone, e-mail, adresse vers Google Maps. */
 export function Comm8({ c }: { c: Coordonnees }) {
   const tel = String(c.telephone ?? '').replace(/[^+0-9]/g, '')
@@ -65,7 +79,8 @@ export function useDossier() {
     },
     async message(devisId: string) {
       try {
-        const { message: m } = await appeler<{ message: Message }>(`/api/devis/${devisId}/email`)
+        const { message: m } = await prechargerMessage(devisId)
+        messagesEnCours.delete(devisId)
         ouvrir({ titre: 'Relire le message', corps: <Mail m={m} /> })
       } catch (e) { toast(message(e)) }
     },
@@ -93,6 +108,8 @@ function Panneau({ d }: { d: DetailDossier }) {
   const nav = useDossier()
   const router = useRouter()
   const dv = d.devis
+  const aEnvoyer = dv?.statut === 'PRET' ? dv.id : null
+  useEffect(() => { if (aEnvoyer) prechargerMessage(aEnvoyer).catch(() => {}) }, [aEnvoyer])
   const lecteur = () => dv && ouvrir({ titre: dv.numero, classe: 'reader8', corps: <Lecteur titre={dv.numero} url={dv.pdf ? `/api/devis/${dv.id}/pdf` : null} retour={() => nav.detail(d.contact.id)} libelleRetour="Retour au dossier" /> })
   const infoAppel: InfoAppel | null = dv ? { devisId: dv.id, contactId: d.contact.id, nom: d.contact.nom, coordonnees: d.contact } : null
   let principal: ReactNode = null

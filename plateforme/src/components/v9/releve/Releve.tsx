@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ContexteReleve, DetailsOuvrage, PhotoReleve } from '@/lib/releve-service'
 import { appeler, useCoque } from '../coque'
+import { prechargerMessage } from '../dossier/panneau'
 import { Box, Entete, Erreur, fmt8, Icone, money2, Note, Pair, plural8 } from '../ui'
 import { ClientChantier, FicheControle, Logistique, Options, Produit, ReleveJoint, TvaControle, type PropsEtape } from './etapes'
 import { PanneauMedias, useMedias } from './medias'
@@ -93,6 +94,9 @@ export function Releve({ initial, aujourdhui, sousTitreVisite }: { initial: Etat
   }, [enregistrer])
 
   useEffect(() => () => clearTimeout(minuteur.current), [])
+  // Étape Devis : le message est rédigé en arrière-plan pendant la relecture du PDF.
+  const devisAffiche = step === 5 ? etat.devis?.id : undefined
+  useEffect(() => { if (devisAffiche) prechargerMessage(devisAffiche).catch(() => {}) }, [devisAffiche])
 
   /** Recharge le brouillon depuis le serveur (après lecture IA ou calcul du trajet). */
   function recharger(e: Etat) {
