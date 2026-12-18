@@ -1,0 +1,185 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import type { PrismaClient } from '@/generated/prisma/client'
+import { ErreurMetier, exigerContact } from './acces'
+import type { Equipement, Intervention } from './calcul/types'
+import type { CacheIaStore, AnalyseReleve } from './ia/releve'
+import { analyserReleve } from './ia/releve'
+import type { FichierIa, IaProvider } from './ia/provider'
+import type { Session } from './session-jeton'
+
+export { ErreurMetier }
+
+export interface ContexteReleve {
+  batiment: 'Maison' | 'Appartement' | 'Local professionnel' | 'Autre' | null
+  intervention: Intervention | null
+  etage: number | null
+  sansAscenseur: boolean
+  hyperCentre: boolean
+  logementPlus2Ans: boolean | null
+  equipement: Equipement
+  nbPoseurs: number | null
+  acces: string
+  fournisseurPrefere: string | null
+  trajet: { minutes: number; km: number } | null
+  trajetCalcule: boolean
+  deplacementSaisiCents: number | null
+  remiseCommercialePct: number
+  etape: number
+  incertitudes: string[]
+  consignesRetirees: string[]
+}
+
+export const CONTEXTE_VIDE: ContexteReleve = {
+  batiment: null, intervention: null, etage: null, sansAscenseur: false, hyperCentre: false, logementPlus2Ans: null,
+  equipement: 'aucun', nbPoseurs: null, acces: '', fournisseurPrefere: null, trajet: null, trajetCalcule: false,
+  deplacementSaisiCents: null, remiseCommercialePct: 0, etape: 1, incertitudes: [], consignesRetirees: [],
+}
+
+export interface OuvrageSaisi {
+  id?: string
+  gammeRef: string | null
+  designation: string
+  quantite: number | null
+  largeurCm: number | null
+  hauteurCm: number | null
+  optionsIds?: string
+  confirme: boolean
+}
+
+export interface ClientSaisi { prenom: string; nom: string; telephone: string; email: string; adresse: string }
+
+export interface PhotoReleve { nom: string; mime: string; chemin: string }
+
+const STOCKAGE = path.resolve(process.cwd(), 'storage')
+
+async function chargerReleve(db: PrismaClient, s: Session, id: string) {
+  const r = await db.releve.findUnique({ where: { id } })
+  if (!r || r.atelierId !== s.atelierId) throw new ErreurMetier('INTROUVABLE', 'Relevé introuvable', 404)
+  if (r.contactId) await exigerContact(db, s, r.contactId)
+  return r
+}
+
+export async function creerReleve(db: PrismaClient, s: Session, e: { visiteId?: string; contactId?: string }): Promise<string> {
+  let contactId = e.contactId ?? ''
+  if (e.visiteId) {
+    const v = await db.visite.findUnique({ where: { id: e.visiteId } })
+    if (!v || v.atelierId !== s.atelierId) throw new ErreurMetier('INTROUVABLE', 'Visite introuvable', 404)
+    contactId = v.contactId
+    const existant = await db.releve.findFirst({ where: { visiteId: v.id } })
+    if (existant) return existant.id
+  }
+  if (contactId) await exigerContact(db, s, contactId)
+  const r = await db.releve.create({ data: {
+    atelierId: s.atelierId, contactId, visiteId: e.visiteId ?? null, auteurId: s.userId, statut: 'BROUILLON',
+    contexte: CONTEXTE_VIDE as object, photos: [],
+  } })
+  return r.id
+}
+
+export async function lireReleve(db: PrismaClient, s: Session, id: string) {
+  const r = await chargerReleve(db, s, id)
+  const contact = r.contactId ? await db.contact.findUnique({ where: { id: r.contactId } }) : null
+  const ouvrages = await db.ouvrage.findMany({ where: { releveId: id }, orderBy: { ordre: 'asc' } })
+  return {
+    releve: { ...r, contexte: { ...CONTEXTE_VIDE, ...(r.contexte as object) } as ContexteReleve, photos: (r.photos ?? []) as unknown as PhotoReleve[] },
+    contact,
+    ouvrages,
+  }
+}
+
+export async function enregistrerReleve(db: PrismaClient, s: Session, id: string, p: {
+  client?: ClientSaisi; contexte?: Partial<ContexteReleve>; notes?: string; ouvrages?: OuvrageSaisi[]; etape?: number
+}): Promise<void> {
+  const r = await chargerReleve(db, s, id)
+  let contactId = r.contactId
+  if (p.client) {
+    if (!p.client.nom.trim() || !p.client.adresse.trim()) throw new ErreurMetier('CLIENT_INCOMPLET', 'Nom et adresse complète obligatoires')
+    const ville = p.client.adresse.match(/\d{5}\s+(.+)$/)?.[1]?.trim() ?? ''
+    const donnees = { ...p.client, ville }
+    if (contactId) await db.contact.update({ where: { id: contactId }, data: donnees })
+    else contactId = (await db.contact.create({ data: { ...donnees, atelierId: s.atelierId, responsableId: s.userId } })).id
+  }
+  if (p.ouvrages) {
+    const gardes = p.ouvrages.filter((o) => o.id).map((o) => o.id!)
+    await db.ouvrage.deleteMany({ where: { releveId: id, id: { notIn: gardes } } })
+    for (const [ordre, o] of p.ouvrages.entries()) {
+      const data = { ordre, gammeRef: o.gammeRef, designation: o.designation, quantite: o.quantite, largeurCm: o.largeurCm, hauteurCm: o.hauteurCm, optionsIds: o.optionsIds ?? '', confirme: o.confirme }
+      if (o.id) await db.ouvrage.update({ where: { id: o.id }, data })
+      else await db.ouvrage.create({ data: { ...data, releveId: id } })
+    }
+  }
+  const contexte = { ...CONTEXTE_VIDE, ...(r.contexte as object), ...(p.contexte ?? {}) } as ContexteReleve
+  if (p.etape !== undefined) {
+    if (p.etape >= 4) {
+      const ouvrages = await db.ouvrage.findMany({ where: { releveId: id } })
+      if (!ouvrages.length) throw new ErreurMetier('AUCUN_OUVRAGE', 'Ajoutez au moins un ouvrage')
+      if (ouvrages.some((o) => !o.confirme || !o.largeurCm || !o.hauteurCm || !o.quantite)) {
+        throw new ErreurMetier('COTES_A_VERIFIER', 'Cotes à vérifier : confirmez chaque ouvrage avec sa largeur, sa hauteur et sa quantité')
+      }
+    }
+    if (p.etape >= 2 && !contactId) throw new ErreurMetier('CLIENT_INCOMPLET', 'Renseignez le client et l’adresse du chantier')
+    contexte.etape = Math.max(contexte.etape, p.etape)
+  }
+  await db.releve.update({ where: { id }, data: {
+    contactId, contexte: contexte as object, ...(p.notes !== undefined ? { notes: p.notes } : {}),
+    statut: contexte.etape >= 4 ? 'OUVRAGES_VALIDES' : r.statut,
+  } })
+}
+
+export async function enregistrerFichier(s: Session, releveId: string, nom: string, mime: string, contenu: Buffer): Promise<PhotoReleve> {
+  const dossier = path.join(STOCKAGE, s.atelierId, releveId)
+  await mkdir(dossier, { recursive: true })
+  const sur = `${Date.now()}-${nom.replace(/[^\w.-]/g, '_')}`
+  await writeFile(path.join(dossier, sur), contenu)
+  return { nom, mime, chemin: `${s.atelierId}/${releveId}/${sur}` }
+}
+
+export function cheminStockage(relatif: string): string {
+  const absolu = path.resolve(STOCKAGE, relatif)
+  if (!absolu.startsWith(STOCKAGE + path.sep)) throw new ErreurMetier('INTERDIT', 'Chemin invalide', 403)
+  return absolu
+}
+
+/** Lecture IA du relevé : crée des ouvrages NON confirmés ; les réponses du formulaire priment sur l'IA. */
+export async function analyserLeReleve(db: PrismaClient, s: Session, id: string,
+  e: { notes: string; fichiers: FichierIa[]; photos?: PhotoReleve[] },
+  deps: { provider?: IaProvider; cache?: CacheIaStore } = {},
+): Promise<AnalyseReleve> {
+  const r = await chargerReleve(db, s, id)
+  const ctx = { ...CONTEXTE_VIDE, ...(r.contexte as object) } as ContexteReleve
+  const photos = [...((r.photos ?? []) as unknown as PhotoReleve[]), ...(e.photos ?? [])]
+  await db.releve.update({ where: { id }, data: { notes: e.notes, photos: photos as object[] } })
+
+  const gammes = await db.gamme.findMany({ where: { atelierId: s.atelierId, actif: true } })
+  const fournisseurs = new Map((await db.fournisseur.findMany({ where: { atelierId: s.atelierId } })).map((f) => [f.id, f.nom]))
+  const a = await analyserReleve({
+    notes: e.notes, fichiers: e.fichiers, fournisseurPrefere: ctx.fournisseurPrefere ?? undefined,
+    catalogue: gammes.map((g) => ({ ref: g.ref, designation: g.designation, categorie: g.categorie, fournisseur: fournisseurs.get(g.fournisseurId) ?? '' })),
+  }, deps)
+  if (a.source === 'indisponible') return a
+
+  await db.ouvrage.deleteMany({ where: { releveId: id, confirme: false } })
+  const deja = await db.ouvrage.count({ where: { releveId: id } })
+  for (const [i, o] of a.ouvrages.entries()) {
+    await db.ouvrage.create({ data: {
+      releveId: id, ordre: deja + i, gammeRef: o.reference, designation: o.designation || 'Ouvrage', quantite: o.quantite,
+      largeurCm: o.largeurCm, hauteurCm: o.hauteurCm, confirme: false, lectureIa: o as object,
+    } })
+  }
+  const lu = a.contexte
+  const fusion: ContexteReleve = {
+    ...ctx,
+    intervention: ctx.intervention ?? (lu.deposeTotale === true ? 'DEPOSE_TOTALE' : lu.deposeTotale === false ? 'RENOVATION' : null),
+    etage: ctx.etage ?? lu.etage,
+    sansAscenseur: ctx.sansAscenseur || lu.sansAscenseur === true,
+    hyperCentre: ctx.hyperCentre || lu.hyperCentre === true,
+    logementPlus2Ans: ctx.logementPlus2Ans ?? lu.logementPlus2Ans,
+    equipement: ctx.equipement !== 'aucun' ? ctx.equipement : (lu.equipement ?? 'aucun'),
+    nbPoseurs: ctx.nbPoseurs ?? lu.nbPoseurs,
+    incertitudes: a.incertitudes,
+    consignesRetirees: a.consignesRetirees,
+  }
+  await db.releve.update({ where: { id }, data: { contexte: fusion as object, analyse: { transcription: a.transcription, source: a.source } } })
+  return a
+}

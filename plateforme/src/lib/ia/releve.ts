@@ -48,8 +48,9 @@ const entier = (v: unknown, min: number, max: number): number | null => {
 }
 /** Cote en cm (10–999) ; une valeur en mm (1000–9999) est ramenée en cm. */
 const cote = (v: unknown): number | null => {
-  let n = typeof v === 'string' ? Number(v.replace(',', '.')) : v
-  if (typeof n !== 'number' || !Number.isFinite(n)) return null
+  const brut = typeof v === 'string' ? Number(v.replace(',', '.')) : v
+  if (typeof brut !== 'number' || !Number.isFinite(brut)) return null
+  let n: number = brut
   if (n >= 1000 && n <= 9999) n = n / 10
   return n >= 10 && n <= 999 ? Math.round(n * 10) / 10 : null
 }

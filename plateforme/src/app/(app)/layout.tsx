@@ -4,6 +4,7 @@ import { Sidebar } from '@/components/Sidebar'
 import { trouverCompte } from '@/lib/comptes'
 import { getSession } from '@/lib/session'
 import { seDeconnecter } from '../(auth)/connexion/actions'
+import { nouveauReleve } from './releve/actions'
 
 export default async function AppLayout({ children }: LayoutProps<'/'>) {
   const session = await getSession()
@@ -19,7 +20,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
             Rechercher un client, un devis… <kbd className="text-xs">Ctrl K</kbd>
           </Link>
           <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">Mode démo</span>
-          <Link href="/releve/nouveau" className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Nouveau relevé</Link>
+          <form action={nouveauReleve}><button className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Nouveau relevé</button></form>
         </header>
         <main className="flex-1 px-8 py-6">{children}</main>
         <footer className="border-t border-ligne px-8 py-2 text-xs text-gris">

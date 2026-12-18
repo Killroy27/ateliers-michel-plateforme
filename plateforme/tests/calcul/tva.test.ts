@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { tvaPourLigne } from '@/lib/calcul/tva'
 
-const reno = { logementPlus2Ans: true, intervention: 'RENOVATION' as const }
+import type { Intervention } from '@/lib/calcul/types'
+const reno: { logementPlus2Ans: boolean; intervention: Intervention } = { logementPlus2Ans: true, intervention: 'RENOVATION' }
 const t = (g: Parameters<typeof tvaPourLigne>[0], c = reno) => tvaPourLigne(g, c)
 
 describe('tvaPourLigne', () => {
