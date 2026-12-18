@@ -62,6 +62,12 @@ model Utilisateur {
   description String
   email       String
   telephone   String
+  /// Empreinte scrypt du mot de passe (« scrypt$N$sel$empreinte »). Null : connexion impossible.
+  motDePasseHash   String?
+  actif            Boolean   @default(true)
+  /// Incrémentée pour révoquer toutes les sessions ouvertes (changement de mot de passe, désactivation).
+  versionSession   Int       @default(0)
+  derniereConnexion DateTime?
 }
 
 model Fournisseur {

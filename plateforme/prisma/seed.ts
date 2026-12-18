@@ -201,6 +201,15 @@ async function main() {
     console.log(`${n} contacts supplémentaires.`)
     console.log(`${await chiffrerDevisDemo(prisma)} devis chiffrés par le moteur.`)
   }
+  // Mots de passe des comptes : lus dans .env.local (jamais dans le code).
+  const mdp = process.env.DEMO_MOT_DE_PASSE
+  if (mdp) {
+    const { definirMotDePasse } = await import('../src/lib/auth')
+    for (const u of await prisma.utilisateur.findMany()) await definirMotDePasse(prisma, u.id, mdp)
+    console.log('Mots de passe des comptes définis (DEMO_MOT_DE_PASSE).')
+  } else {
+    console.warn('DEMO_MOT_DE_PASSE absent de .env.local : aucun compte ne pourra se connecter.')
+  }
   await prisma.$disconnect()
   console.log('Données de démo chargées.')
 }

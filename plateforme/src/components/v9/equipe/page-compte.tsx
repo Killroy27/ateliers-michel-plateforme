@@ -4,6 +4,7 @@ import { isoLocal, listerTransferts, resumeEquipe } from '@/lib/equipe'
 import type { Session } from '@/lib/session-jeton'
 import { Box, Entete, frDate, Pair, Pill, plural8 } from '../ui'
 import { ArreterRemplacement, BoutonTransfert, ChoixPortefeuille, DateDemonstration } from './compte'
+import { AccesMembre, ChangerMotDePasse } from './securite'
 
 /** Date de démonstration (`?date=AAAA-MM-JJ`, jamais avant aujourd'hui) ; sinon maintenant. */
 export function dateDemonstration(v: string | string[] | undefined, maintenant: Date = new Date()): Date {
@@ -35,6 +36,14 @@ export async function PageCompte({ s, equipe: ecranEquipe, date }: { s: Session;
               <div className="between"><h2>{p.prenom} · {p.role}</h2><Pill c={2}>{p.contactsActifs} contacts actifs</Pill></div>
               <p>{p.devis} devis · {p.rendezVous} rendez-vous</p>
               {!ecranEquipe && <BoutonTransfert titulaireId={p.id} />}
+              {ecranEquipe && (() => {
+                const u = users.find((x) => x.id === p.id)
+                return u && <>
+                  <Pair a="Accès" b={<Pill c={u.actif ? 2 : 3}>{u.actif ? 'Actif' : 'Désactivé'}</Pill>} />
+                  <Pair a="Dernière connexion" b={u.derniereConnexion ? `${frDate(u.derniereConnexion)} à ${u.derniereConnexion.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Jamais'} />
+                  <AccesMembre id={u.id} actif={u.actif} moi={u.id === s.userId} />
+                </>
+              })()}
             </Box>
           ))}
           <Box>
@@ -51,6 +60,13 @@ export async function PageCompte({ s, equipe: ecranEquipe, date }: { s: Session;
           </Box>
         </div>
         <div className="stack">
+          {!ecranEquipe && (
+            <Box>
+              <h2>Sécurité du compte</h2>
+              <p>Changer le mot de passe ferme vos sessions ouvertes sur les autres appareils.</p>
+              <ChangerMotDePasse />
+            </Box>
+          )}
           <Box>
             <h2>Règles d’accès</h2>
             <p>Un remplacement temporaire porte sur tout le portefeuille du titulaire : devis, visites et relances. Pendant le remplacement, seuls le remplaçant et Bruno y ont accès.</p>
