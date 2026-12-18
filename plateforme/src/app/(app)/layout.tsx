@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation'
 import { Recherche } from '@/components/Recherche'
 import { Sidebar } from '@/components/Sidebar'
 import { trouverCompte } from '@/lib/comptes'
+import { prisma } from '@/lib/db'
+import { listerRelances } from '@/lib/relances'
 import { getSession } from '@/lib/session'
 import { seDeconnecter } from '../(auth)/connexion/actions'
 import { nouveauReleve } from './releve/actions'
@@ -11,9 +13,10 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   if (!session) redirect('/connexion')
   const compte = await trouverCompte(session.userId)
   if (!compte) redirect('/connexion')
+  const relances = await listerRelances(prisma, session)
   return (
     <div className="flex min-h-screen">
-      <Sidebar prenom={compte.prenom} admin={session.role === 'ADMIN'} badges={{}} deconnexion={seDeconnecter} />
+      <Sidebar prenom={compte.prenom} admin={session.role === 'ADMIN'} badges={{ '/relances': relances.length }} deconnexion={seDeconnecter} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-ligne bg-white px-8 py-3">
           <Recherche />

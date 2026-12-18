@@ -54,3 +54,30 @@ export async function expliquerAlertes(alertes: Alerte[], deps: Deps = {}): Prom
   } catch { /* repli */ }
   return alertes.map((a) => a.message)
 }
+
+export interface EntreeScript { client: string; numero: string; totalTtc: string; nbRelances: number; joursDepuisEnvoi: number }
+
+export function scriptParDefaut(e: EntreeScript): string {
+  return `Bonjour, ${e.client} ? Ici Les Ateliers Michel, au sujet du devis ${e.numero} (${e.totalTtc} TTC) envoyé il y a ${e.joursDepuisEnvoi} jours.
+— Avez-vous pu le consulter ? Avez-vous des questions sur les menuiseries ou les options ?
+— Si quelque chose vous fait hésiter (couleur, vitrage, budget), nous pouvons ajuster le devis.
+— Souhaitez-vous que l'on fixe un moment pour en reparler ?`
+}
+
+/** Script d'appel de relance : quelques phrases, sans montant inventé ; repli : modèle fixe. */
+export async function redigerScriptRelance(e: EntreeScript, deps: Deps = {}): Promise<string> {
+  try {
+    const provider = deps.provider ?? (await getProvider('texte'))
+    const r = (await provider.genererJson({
+      systeme: `Tu prépares un script d'appel téléphonique de relance pour un commercial d'atelier de menuiserie. Français, 4 à 6 phrases courtes, ton courtois.
+Reprends exactement le numéro et le montant fournis. N'invente aucun autre montant, aucune remise, aucune promesse. JSON {"texte": "..."}.`,
+      texte: JSON.stringify(e),
+      schema: { type: 'object', properties: { texte: { type: 'string' } }, required: ['texte'] },
+    })) as { texte?: unknown }
+    const texte = typeof r?.texte === 'string' ? r.texte.trim().slice(0, 1500) : ''
+    const norm = (x: string) => x.replace(/[\s\u00a0\u202f€]/g, '')
+    const montants = texte.match(/\d[\d\s\u00a0\u202f.]*,\d{2}/g) ?? []
+    if (texte.includes(e.numero) && montants.every((m) => norm(m) === norm(e.totalTtc))) return texte
+  } catch { /* repli */ }
+  return scriptParDefaut(e)
+}
