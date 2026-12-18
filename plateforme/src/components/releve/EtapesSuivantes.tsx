@@ -1,7 +1,11 @@
 'use client'
 import type { Actions } from './Releve'
+import { EtapeOptions } from './EtapeOptions'
+import { EtapeFiche } from './EtapeFiche'
+import { EtapeDevis } from './EtapeDevis'
 
-/** Étapes 04 à 06 : complétées par les tâches suivantes. */
-export function EtapesSuivantes({ etape }: Actions & { etape: number }) {
-  return <p className="text-sm text-gris">Étape {etape} en cours de construction.</p>
+export function EtapesSuivantes(p: Actions & { etape: number }) {
+  if (p.etape === 4) return <EtapeOptions {...p} />
+  if (p.etape === 5) return <EtapeFiche {...p} />
+  return <EtapeDevis {...p} />
 }

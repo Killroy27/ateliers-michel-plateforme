@@ -25,6 +25,7 @@ export interface ContexteReleve {
   trajetCalcule: boolean
   deplacementSaisiCents: number | null
   remiseCommercialePct: number
+  heuresCorrigees: number | null
   etape: number
   incertitudes: string[]
   consignesRetirees: string[]
@@ -33,7 +34,7 @@ export interface ContexteReleve {
 export const CONTEXTE_VIDE: ContexteReleve = {
   batiment: null, intervention: null, etage: null, sansAscenseur: false, hyperCentre: false, logementPlus2Ans: null,
   equipement: 'aucun', nbPoseurs: null, acces: '', fournisseurPrefere: null, trajet: null, trajetCalcule: false,
-  deplacementSaisiCents: null, remiseCommercialePct: 0, etape: 1, incertitudes: [], consignesRetirees: [],
+  deplacementSaisiCents: null, remiseCommercialePct: 0, heuresCorrigees: null, etape: 1, incertitudes: [], consignesRetirees: [],
 }
 
 export interface OuvrageSaisi {
