@@ -113,7 +113,11 @@ export function CoqueV9({ utilisateur, badges, deconnexion, nouveauReleve, child
 
   useEffect(() => { document.title = `${i < 0 ? 'Nouveau relevé' : NOMS[i]} · Ateliers Michel`; setFenetre(null) }, [i, chemin])
 
-  const aller = (j: number) => router.push(CHEMINS[j])
+  // Menu : l'entrée cliquée s'active tout de suite (l'écran suit, avec son squelette de chargement).
+  const [cible, setCible] = useState<{ depuis: string; j: number } | null>(null)
+  const actif = cible && cible.depuis === chemin ? cible.j : i
+  const aller = (j: number) => { setCible({ depuis: chemin, j }); router.push(CHEMINS[j]) }
+  useEffect(() => { for (const c of CHEMINS) router.prefetch(c) }, [router])
   const releve = () => { void nouveauReleve(new FormData()) }
 
   return (
@@ -126,7 +130,7 @@ export function CoqueV9({ utilisateur, badges, deconnexion, nouveauReleve, child
             return (
               <Fragment key={t}>
                 {j === 0 && <b>Mon espace</b>}{j === 4 && <b>Pilotage</b>}{j === 6 && <b>Entreprise</b>}
-                <button type="button" className={j === i || (i < 0 && j === 2) ? 'active' : ''} onClick={() => aller(j)}>
+                <button type="button" className={j === actif || (actif < 0 && j === 2) ? 'active' : ''} onClick={() => aller(j)}>
                   <Icone i={NAV_ICONES[j]} />{t}{[3, 4].includes(j) && <span className="badge">{j === 3 ? badges.relances : badges.prix}</span>}
                 </button>
               </Fragment>
@@ -155,7 +159,7 @@ export function CoqueV9({ utilisateur, badges, deconnexion, nouveauReleve, child
       </dialog>
       <div className="navBottom" id="bottom">
         {['Ma journée', 'Agenda', 'Nouveau relevé', 'Dossiers', 'Relances'].map((t, j) => (
-          <button key={t} type="button" className={[0, 1, -1, 2, 3][j] === i ? 'live' : ''} onClick={() => (j === 2 ? releve() : aller([0, 1, 0, 2, 3][j]))}>
+          <button key={t} type="button" className={[0, 1, -1, 2, 3][j] === actif ? 'live' : ''} onClick={() => (j === 2 ? releve() : aller([0, 1, 0, 2, 3][j]))}>
             <Icone i={[0, 1, 7, 2, 3][j]} z={20} />{t}
           </button>
         ))}

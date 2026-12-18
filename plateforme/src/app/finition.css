@@ -219,3 +219,14 @@ html body .import8-table .n8 { width: 76px; text-align: right; }
 html body .import8-table tr.invalide8 td { background: var(--danger-doux); }
 html body .import8-fin { margin-top: 16px; align-items: center; }
 @media (max-width: 760px) { html body .import8-choix { grid-template-columns: minmax(0, 1fr); } }
+
+/* Navigation : squelette d'écran affiché dès le clic, onglet en attente de réponse */
+html body .page8-chargement { display: grid; gap: 18px; padding-top: 6px; }
+html body .page8-tuiles > .card + .card { margin-top: 0; }
+html body .page8-tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+html body .page8-chargement > .chargement8:first-child i:nth-child(1) { width: 34%; height: 34px; }
+html body .page8-chargement > .chargement8:first-child i:nth-child(2) { width: 46%; }
+html body .attente8 { cursor: progress; }
+html body .tabs .attente8:not(.chosen) { background: var(--marque-doux); color: var(--marque-fort); }
+html body .action.attente8 { opacity: .7; }
+@media (max-width: 740px) { html body .page8-tuiles { grid-template-columns: 1fr 1fr; } }

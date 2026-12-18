@@ -19,9 +19,9 @@ type Cible =
 export function Clic({ className, children, ...cible }: Cible & { className: string; children: ReactNode }) {
   const router = useRouter()
   const { actions, brief } = useCoque()
-  const [, demarrer] = useTransition()
+  const [enCours, demarrer] = useTransition()
   const clic = () => {
-    if ('href' in cible) router.push(cible.href)
+    if ('href' in cible) demarrer(() => router.push(cible.href))
     else if ('dossier' in cible) (cible.dossier.aDevis ? actions.ouvrirDossier : actions.ouvrirVisite)(cible.dossier.contactId)
     else if ('brief' in cible) brief()
     else if ('contact' in cible) actions.nouveauContact()
@@ -31,5 +31,5 @@ export function Clic({ className, children, ...cible }: Cible & { className: str
       demarrer(async () => { await nouveauReleve(f) })
     }
   }
-  return <button type="button" className={className} onClick={clic}>{children}</button>
+  return <button type="button" className={enCours ? `${className} attente8`.trim() : className} aria-busy={enCours || undefined} onClick={clic}>{children}</button>
 }
