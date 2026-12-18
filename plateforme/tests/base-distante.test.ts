@@ -56,11 +56,26 @@ describe('préparation de la base au build', () => {
     const r2 = await preparerBase(env)
     expect(r2).toEqual({ migrations: [], donnees: 'conservees' })
     expect(await prisma.contact.count({ where: { origine: 'modifié pendant la démo' } })).toBeGreaterThan(0)
+    // Rechargement demandé explicitement (une seule fois, au build) : la démo repart de zéro.
+    expect((await preparerBase({ ...env, DEMO_REINITIALISER: '1' })).donnees).toBe('rechargees')
+    expect(await prisma.contact.count({ where: { origine: 'modifié pendant la démo' } })).toBe(0)
     await prisma.$disconnect()
   }, 120000)
 
   test('en local (SQLite fichier) : ne touche à rien', async () => {
     const { preparerBase } = await import('../scripts/preparer-base')
     expect(await preparerBase({ DATABASE_URL: 'file:./prisma/inexistante.db' })).toEqual({ migrations: [], donnees: 'local' })
+  })
+})
+
+describe('fuseau horaire', () => {
+  test('heure de Paris par défaut sur le serveur, sans écraser un choix explicite', async () => {
+    const { fuseauParDefaut } = await import('@/lib/fuseau')
+    const env: Record<string, string | undefined> = {}
+    fuseauParDefaut(env)
+    expect(env.TZ).toBe('Europe/Paris')
+    const autre: Record<string, string | undefined> = { TZ: 'UTC' }
+    fuseauParDefaut(autre)
+    expect(autre.TZ).toBe('UTC')
   })
 })
