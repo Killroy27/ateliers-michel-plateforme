@@ -21,8 +21,8 @@ C'est une estimation. Personne n'a chronométré l'atelier.
 On mesure sur le **scénario 1** (Luc Pasquier, Angers, 3 ouvrages), avec la plateforme lancée en local et une clé Gemini active :
 
 1. Le chronomètre démarre quand la photo des notes est déposée dans le relevé.
-2. On vérifie les cotes lues, on complète le contexte, on valide la fiche, on choisit les options, on génère le PDF et on relit le brouillon d'e-mail.
-3. Le chronomètre s'arrête au clic sur « J'ai envoyé ».
+2. On vérifie les cotes lues, on complète le contexte, on valide la fiche, on choisit les options, on génère le PDF et on relit le message d’envoi.
+3. Le chronomètre s’arrête au clic sur « Envoyer le devis » (ou « Confirmer l’envoi simulé » si l’envoi d’e-mails n’est pas configuré).
 4. Trois passages, par une personne qui connaît l'outil. On retient la médiane.
 
 | Passage | Temps |
