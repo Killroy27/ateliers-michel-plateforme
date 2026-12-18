@@ -192,7 +192,8 @@ async function main() {
   const { creerClient } = await import('../src/lib/db')
   const { config } = await import('dotenv')
   config({ path: '.env.local', quiet: true })
-  const prisma = creerClient(process.env.DATABASE_URL ?? 'file:./prisma/dev.db')
+  const { configBase } = await import('../src/lib/db')
+  const prisma = creerClient(configBase(process.env))
   await seeder(prisma, new Date())
   // Jeu élargi pour la démo (`--base` pour ne charger que le jeu des tests).
   if (!process.argv.includes('--base')) {

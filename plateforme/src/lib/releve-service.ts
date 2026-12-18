@@ -108,7 +108,8 @@ export interface ClientSaisi { prenom: string; nom: string; telephone: string; e
 export interface PhotoReleve { nom: string; mime: string; chemin: string }
 
 /** Racine des fichiers ; STOCKAGE_DIR permet aux tests d'écrire ailleurs. */
-const racine = () => path.resolve(process.env.STOCKAGE_DIR || path.join(process.cwd(), 'storage'))
+/** Sur Vercel, seul /tmp est inscriptible (et éphémère) : les PDF y sont régénérés à la demande. */
+const racine = () => path.resolve(process.env.STOCKAGE_DIR || (process.env.VERCEL ? '/tmp/ateliers-michel' : path.join(process.cwd(), 'storage')))
 
 async function chargerReleve(db: PrismaClient, s: Session, id: string) {
   const r = await db.releve.findUnique({ where: { id } })
