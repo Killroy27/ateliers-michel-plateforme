@@ -5,7 +5,7 @@ import { boutonPrincipal, carte, champ, etiquette } from '../ui/styles'
 type Categorie = 'FENETRE' | 'PORTE_FENETRE' | 'BAIE' | 'PORTE_ENTREE' | 'VOLET' | 'AGENCEMENT'
 interface Ligne {
   ref: string; designation: string; categorie: Categorie | null; prixAchatHtCents: number | null; largeurStdCm: number | null; hauteurStdCm: number | null
-  uw: number | null; tempsPoseH: number | null; coefMarge: number | null; page?: number; erreurs: string[]; existe: boolean
+  uw: number | null; tempsPoseH: number | null; coefMarge: number | null; fournisseur?: string | null; page?: number; erreurs: string[]; existe: boolean
 }
 const CATS: Record<Categorie, string> = { FENETRE: 'Fenêtre', PORTE_FENETRE: 'Porte-fenêtre', BAIE: 'Baie', PORTE_ENTREE: 'Porte d’entrée', VOLET: 'Volet', AGENCEMENT: 'Agencement' }
 
@@ -20,6 +20,7 @@ function erreurs(l: Ligne): string[] {
   if (l.categorie !== 'VOLET' && l.categorie !== 'AGENCEMENT' && l.uw !== null && (l.uw < 0.5 || l.uw > 3)) e.push('Uw hors limites (0,5–3)')
   return e
 }
+const normaliser = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 const num = (s: string) => { const n = Number(s.replace(',', '.')); return s.trim() === '' || !Number.isFinite(n) ? null : n }
 
 export function ImportTarif({ fournisseurs }: { fournisseurs: { id: string; nom: string }[] }) {
@@ -74,7 +75,7 @@ export function ImportTarif({ fournisseurs }: { fournisseurs: { id: string; nom:
             <thead className="text-left text-xs text-gris">
               <tr><th className="p-2"><input type="checkbox" aria-label="Tout cocher" checked={coches.size === lignes.length}
                 onChange={(e) => setCoches(e.target.checked ? new Set(lignes.map((_, i) => i)) : new Set())} /></th>
-                <th className="p-2">Réf.</th><th className="p-2">Désignation</th><th className="p-2">Catégorie</th><th className="p-2">Prix achat HT (€)</th>
+                <th className="p-2">Réf.</th><th className="p-2">Fournisseur</th><th className="p-2">Désignation</th><th className="p-2">Catégorie</th><th className="p-2">Prix achat HT (€)</th>
                 <th className="p-2">L (cm)</th><th className="p-2">H (cm)</th><th className="p-2">Uw</th><th className="p-2">Pose (h)</th><th className="p-2">État</th></tr>
             </thead>
             <tbody>
@@ -86,6 +87,11 @@ export function ImportTarif({ fournisseurs }: { fournisseurs: { id: string; nom:
                     <td className="p-2"><input type="checkbox" aria-label={`Importer ${l.ref}`} checked={coches.has(i)} onChange={(e) => {
                       const n = new Set(coches); if (e.target.checked) n.add(i); else n.delete(i); setCoches(n) }} /></td>
                     <td className="p-2 font-semibold">{l.ref}{l.page ? <span className="block text-xs font-normal text-gris">p. {l.page}</span> : null}</td>
+                    <td className="p-2">{(() => {
+                      const nom = l.fournisseur || fournisseurs.find((f) => f.id === fournisseurId)?.nom || '—'
+                      const connu = !l.fournisseur || fournisseurs.some((f) => normaliser(f.nom) === normaliser(l.fournisseur!))
+                      return connu ? nom : <span className="text-red-700" title="Fournisseur absent de vos fiches : la ligne sera rejetée">{nom} ⚠</span>
+                    })()}</td>
                     <td className="p-2"><input className={c} value={l.designation} onChange={(e) => modifier(i, { designation: e.target.value })} /></td>
                     <td className="p-2"><select className={c} value={l.categorie ?? ''} onChange={(e) => modifier(i, { categorie: (e.target.value || null) as Categorie | null })}>
                       <option value="">—</option>{Object.entries(CATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>

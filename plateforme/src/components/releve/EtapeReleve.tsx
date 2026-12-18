@@ -53,7 +53,7 @@ export function EtapeReleve({ etat, occupe, patch, envoyer, aller }: Actions) {
 
   async function verifier() {
     if (!(await patch({ client, contexte: ctx, notes, etape: 1 }))) return
-    if (!notes.trim() && !photos.length && !memo) { aller(2); return }
+    if (!notes.trim() && !photos.length && !memo && !etat.releve.photos.length) { aller(2); return }
     const form = new FormData()
     form.set('notes', notes)
     photos.forEach((p) => form.append('photos', p))

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { PrismaClient } from '@/generated/prisma/client'
 import { ErreurMetier, peutVoirContact } from '@/lib/acces'
 import { lireReleve } from '@/lib/releve-service'
-import { creerTransfert, statistiques } from '@/lib/equipe'
+import { annulerTransfert, creerTransfert, statistiques } from '@/lib/equipe'
 import { DATE_DEMO, preparerBaseTest } from './helpers/db'
 
 let db: PrismaClient
@@ -45,6 +45,19 @@ describe('règles d’accès', () => {
     const err = await creerTransfert(db, ANAIS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-22', fin: '2026-12-23' }).catch((e) => e)
     expect(err.statut).toBe(403)
     await expect(creerTransfert(db, ANAIS, { deUserId: 'anais', versUserId: 'nicolas', debut: '2026-12-22', fin: '2026-12-23' })).resolves.toBeTruthy()
+  })
+  test('transfert : annulable par le titulaire ou l’admin, pas par un autre', async () => {
+    const t = await creerTransfert(db, NICOLAS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-26', fin: '2026-12-28' })
+    expect(await peutVoirContact(db, ANAIS, bernard, le('27'))).toBe(true)
+    const err = await annulerTransfert(db, ANAIS, t.id).catch((e) => e)
+    expect(err).toBeInstanceOf(ErreurMetier)
+    expect(err.statut).toBe(403)
+    await annulerTransfert(db, NICOLAS, t.id)
+    expect(await peutVoirContact(db, ANAIS, bernard, le('27'))).toBe(false)
+    expect(await peutVoirContact(db, NICOLAS, bernard, le('27'))).toBe(true)
+    const t2 = await creerTransfert(db, NICOLAS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-29', fin: '2026-12-30' })
+    await expect(annulerTransfert(db, BRUNO, t2.id)).resolves.toBeTruthy()
+    expect((await annulerTransfert(db, BRUNO, 'inconnu').catch((e) => e)).statut).toBe(404)
   })
   test('transfert : dates incohérentes ou vers soi-même refusés', async () => {
     expect((await creerTransfert(db, BRUNO, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-20', fin: '2026-12-17' }).catch((e) => e)).statut).toBe(400)

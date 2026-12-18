@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { PrismaClient } from '@/generated/prisma/client'
-import { ErreurMetier } from './acces'
+import { ErreurMetier, peutVoirContact, responsablesVisibles } from './acces'
 import type { Session } from './session-jeton'
 
 function exigerAdmin(s: Session) {
@@ -57,16 +57,20 @@ export async function listerDemandesPrix(db: PrismaClient, s: Session, date: Dat
     db.demandePrix.findMany({ where: { atelierId: s.atelierId }, orderBy: { demandeLe: 'asc' } }),
     db.fournisseur.findMany({ where: { atelierId: s.atelierId } }),
   ])
+  const visibles = await responsablesVisibles(db, s, date)
   const devis = await db.devis.findMany({ where: { id: { in: demandes.map((d) => d.devisId) } } })
-  const contacts = await db.contact.findMany({ where: { id: { in: devis.map((d) => d.contactId) } } })
+  const contacts = await db.contact.findMany({ where: {
+    id: { in: devis.map((d) => d.contactId) }, ...(visibles === 'tous' ? {} : { responsableId: { in: visibles } }),
+  } })
   const parDevis = new Map(devis.map((d) => [d.id, d]))
   const parContact = new Map(contacts.map((c) => [c.id, c]))
   const groupes = new Map<string, { fournisseurId: string; fournisseur: string; email: string | null; demandes: DemandeAffichee[] }>()
   for (const d of demandes) {
-    const f = fournisseurs.find((x) => x.id === d.fournisseurId)
-    const g = groupes.get(d.fournisseurId) ?? { fournisseurId: d.fournisseurId, fournisseur: f?.nom ?? '—', email: f?.email ?? null, demandes: [] }
     const dv = parDevis.get(d.devisId)
     const c = dv ? parContact.get(dv.contactId) : undefined
+    if (!c) continue
+    const f = fournisseurs.find((x) => x.id === d.fournisseurId)
+    const g = groupes.get(d.fournisseurId) ?? { fournisseurId: d.fournisseurId, fournisseur: f?.nom ?? '—', email: f?.email ?? null, demandes: [] }
     const echeance = new Date(d.demandeLe.getTime() + d.delaiJours * JOUR)
     g.demandes.push({
       id: d.id, designation: d.designation, gammeRef: d.gammeRef, devisNumero: dv?.numero ?? '—', client: c ? `${c.prenom} ${c.nom}` : '—',
@@ -82,6 +86,8 @@ export async function listerDemandesPrix(db: PrismaClient, s: Session, date: Dat
 export async function actionDemandePrix(db: PrismaClient, s: Session, id: string, a: { action?: string; prixConfirmeCents?: number }, date: Date = new Date()) {
   const d = await db.demandePrix.findFirst({ where: { id, atelierId: s.atelierId } })
   if (!d) throw new ErreurMetier('INTROUVABLE', 'Demande de prix introuvable', 404)
+  const dv = await db.devis.findUnique({ where: { id: d.devisId } })
+  if (!dv || !(await peutVoirContact(db, s, dv.contactId, date))) throw new ErreurMetier('INTROUVABLE', 'Demande de prix introuvable', 404)
   if (d.statut !== 'ATTENTE') throw new ErreurMetier('DEJA_CONFIRMEE', 'Ce prix est déjà confirmé')
   if (a.action === 'relancer') return db.demandePrix.update({ where: { id }, data: { relances: d.relances + 1 } })
   if (a.action === 'confirmer') {

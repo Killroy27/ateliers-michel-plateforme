@@ -48,6 +48,11 @@ describe('calculerFiche', () => {
     expect(g.deplacementCents).toBe(5000)
   })
 
+  test('déplacement saisi au point de contrôle : prime sur le trajet', () => {
+    const f = calculerFiche({ ...base, lignes: LIGNES_S1, contexte: { ...CONTEXTE_S1, deplacementSaisiCents: 7500 } })
+    expect(f.deplacementCents).toBe(7500)
+  })
+
   test('ligne sans cote : alerte et exclue des totaux', () => {
     const f = calculerFiche({ ...base, lignes: [...LIGNES_S1, { gammeRef: 'PVC-FEN-CONF-04', designation: 'Fenêtre ?', quantite: 1, largeurCm: null, hauteurCm: 120, optionsCents: 0 }], contexte: CONTEXTE_S1 })
     expect(f.alertes).toContainEqual(expect.objectContaining({ code: 'COTE_MANQUANTE', ligne: 2 }))

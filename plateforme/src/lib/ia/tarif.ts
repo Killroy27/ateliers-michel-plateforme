@@ -9,13 +9,15 @@ import { getProvider, type IaProvider } from './provider'
 export interface GammeProposee {
   ref: string; designation: string; categorie: CategorieProduit | null; prixAchatHtCents: number | null
   largeurStdCm: number | null; hauteurStdCm: number | null; uw: number | null; tempsPoseH: number | null; coefMarge: number | null
+  /** Fournisseur indiqué sur la ligne (tableur multi-fournisseurs) ; null = celui choisi à l'import. */
+  fournisseur?: string | null
   page?: number; erreurs: string[]
 }
 export interface FichierTarif { nom: string; mime: string; contenu: Buffer }
 export interface ResultatTarif { lignes: GammeProposee[]; source: 'tableur' | 'ia' | 'indisponible'; erreur?: string }
 
 const CATEGORIES: CategorieProduit[] = ['FENETRE', 'PORTE_FENETRE', 'BAIE', 'PORTE_ENTREE', 'VOLET', 'AGENCEMENT']
-const CHAMPS = ['ref', 'designation', 'categorie', 'prix', 'dimensions', 'largeur', 'hauteur', 'uw', 'tempsPose', 'coefMarge'] as const
+const CHAMPS = ['ref', 'designation', 'categorie', 'fournisseur', 'prix', 'dimensions', 'largeur', 'hauteur', 'uw', 'tempsPose', 'coefMarge'] as const
 type Champ = (typeof CHAMPS)[number]
 
 /** Nombre écrit à la française : « 1 450,00 € », « 2,5 h », « 1,30 ». */
@@ -61,7 +63,7 @@ export function valider(l: Omit<GammeProposee, 'erreurs'>): GammeProposee {
 }
 
 const MOTIFS: Record<Champ, RegExp> = {
-  ref: /^r[ée]f|code|article/i, designation: /d[ée]signation|libell|produit|description/i, categorie: /cat[ée]gorie|famille|type/i,
+  ref: /^r[ée]f|code|article/i, designation: /d[ée]signation|libell|produit|description/i, categorie: /cat[ée]gorie|famille|type/i, fournisseur: /fournisseur|fabricant|marque|supplier/i,
   prix: /prix.*(achat|ht)|achat|tarif|^prix/i, dimensions: /dimension|format|taille/i, largeur: /^larg|^l\b|width/i, hauteur: /^haut|^h\b|height/i,
   uw: /\buw\b|thermique|coef_uw/i, tempsPose: /temps|pose|dur[ée]e/i, coefMarge: /marge|coef(?!.*uw)/i,
 }
@@ -69,7 +71,7 @@ const MOTIFS: Record<Champ, RegExp> = {
 function correspondanceParNom(entetes: string[]): Partial<Record<Champ, string>> {
   const r: Partial<Record<Champ, string>> = {}
   const pris = new Set<string>()
-  for (const c of ['uw', 'coefMarge', 'tempsPose', 'prix', 'ref', 'designation', 'categorie', 'dimensions', 'largeur', 'hauteur'] as Champ[]) {
+  for (const c of ['uw', 'coefMarge', 'tempsPose', 'prix', 'ref', 'designation', 'categorie', 'fournisseur', 'dimensions', 'largeur', 'hauteur'] as Champ[]) {
     const h = entetes.find((e) => !pris.has(e) && MOTIFS[c].test(e) && !(c === 'prix' && /vente/i.test(e)) && !(c === 'ref' && /prix/i.test(e)))
     if (h) { r[c] = h; pris.add(h) }
   }
@@ -101,7 +103,7 @@ export async function extraireTarif(f: FichierTarif, fournisseur: string, deps: 
       const provider = deps.provider ?? (await getProvider('texte'))
       const rep = await provider.genererJson({
         systeme: SYSTEME_COLONNES, schema: SCHEMA_COLONNES,
-        texte: `Fournisseur : ${fournisseur}\nColonnes : ${JSON.stringify(entetes)}\nExemples : ${JSON.stringify(lignes.slice(0, 3))}\nChamps : ref, designation, categorie, prix (achat HT), dimensions (« L x H »), largeur, hauteur, uw, tempsPose, coefMarge.`,
+        texte: `Fournisseur : ${fournisseur}\nColonnes : ${JSON.stringify(entetes)}\nExemples : ${JSON.stringify(lignes.slice(0, 3))}\nChamps : ref, designation, categorie, fournisseur (nom du fabricant, si la colonne existe), prix (achat HT), dimensions (« L x H »), largeur, hauteur, uw, tempsPose, coefMarge.`,
       })
       const brut = z.object({ colonnes: z.record(z.string(), z.string().nullable()) }).safeParse(rep)
       if (brut.success) col = Object.fromEntries(Object.entries(brut.data.colonnes).filter(([k, v]) => (CHAMPS as readonly string[]).includes(k) && v && entetes.includes(v)))
@@ -117,6 +119,7 @@ export async function extraireTarif(f: FichierTarif, fournisseur: string, deps: 
         categorie: categorieDepuis(val(l, 'categorie'), val(l, 'designation')), prixAchatHtCents: cents(val(l, 'prix')),
         largeurStdCm: nombre(val(l, 'largeur')) ?? ld, hauteurStdCm: nombre(val(l, 'hauteur')) ?? hd,
         uw: nombre(val(l, 'uw')), tempsPoseH: nombre(val(l, 'tempsPose')), coefMarge: nombre(val(l, 'coefMarge')),
+        fournisseur: val(l, 'fournisseur') ? String(val(l, 'fournisseur')).trim() : null,
       })
     }) }
   }
@@ -141,6 +144,8 @@ async function extrairePdf(f: FichierTarif, fournisseur: string, deps: { provide
   }
 }
 
+export const normaliserNom = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
 function famille(cat: CategorieProduit, designation: string): string {
   const mat = /alu/i.test(designation) ? 'alu' : /bois/i.test(designation) ? 'bois' : 'PVC'
   switch (cat) {
@@ -156,12 +161,15 @@ function famille(cat: CategorieProduit, designation: string): string {
 /** Crée ou met à jour les gammes cochées (ADMIN). Prix au m² = prix d'achat / surface standard ; minimum = 50 % du prix d'achat. */
 export async function importerGammes(db: PrismaClient, s: Session, e: { fournisseurId?: string; lignes?: Omit<GammeProposee, 'erreurs'>[] }, date: Date = new Date()) {
   if (s.role !== 'ADMIN') throw new ErreurMetier('ADMIN_SEULEMENT', 'Réservé à l’administrateur', 403)
-  const f = e.fournisseurId ? await db.fournisseur.findFirst({ where: { id: e.fournisseurId, atelierId: s.atelierId } }) : null
-  if (!f) throw new ErreurMetier('FOURNISSEUR_INCONNU', 'Choisissez le fournisseur du tarif')
+  const tous = await db.fournisseur.findMany({ where: { atelierId: s.atelierId } })
+  const choisi = tous.find((x) => x.id === e.fournisseurId)
+  if (!choisi) throw new ErreurMetier('FOURNISSEUR_INCONNU', 'Choisissez le fournisseur du tarif')
   let crees = 0, misAJour = 0, rejetees = 0
   for (const brute of e.lignes ?? []) {
     const l = valider({ ...brute, erreurs: undefined } as unknown as Omit<GammeProposee, 'erreurs'>)
-    if (l.erreurs.length) { rejetees++; continue }
+    // Tableur multi-fournisseurs : la ligne est rattachée au fournisseur qu'elle nomme ; inconnu = rejetée.
+    const f = brute.fournisseur ? tous.find((x) => normaliserNom(x.nom) === normaliserNom(brute.fournisseur!)) : choisi
+    if (l.erreurs.length || !f) { rejetees++; continue }
     const surface = (l.largeurStdCm! * l.hauteurStdCm!) / 10000
     const prix = { prixAchatM2Cents: Math.round(l.prixAchatHtCents! / surface), prixAchatMinCents: Math.round(l.prixAchatHtCents! * 0.5) }
     const source = `Import ${f.nom} du ${date.toLocaleDateString('fr-FR')}`

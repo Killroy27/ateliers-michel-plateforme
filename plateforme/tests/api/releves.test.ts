@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { PrismaClient } from '@/generated/prisma/client'
-import { analyserLeReleve, creerReleve, enregistrerReleve, lireReleve, ErreurMetier } from '@/lib/releve-service'
-import type { IaProvider } from '@/lib/ia/provider'
+import { analyserLeReleve, creerReleve, enregistrerFichier, enregistrerReleve, lireReleve, ErreurMetier } from '@/lib/releve-service'
+import type { FichierIa, IaProvider } from '@/lib/ia/provider'
 import { preparerBaseTest } from '../helpers/db'
 
 let db: PrismaClient
@@ -50,6 +50,18 @@ describe('relevé de chantier', () => {
     const { ouvrages } = await lireReleve(db, BRUNO, id)
     await enregistrerReleve(db, BRUNO, id, { ouvrages: ouvrages.map((o) => ({ ...o, largeurCm: o.largeurCm ?? 120, confirme: true })) })
     await expect(enregistrerReleve(db, BRUNO, id, { etape: 4 })).resolves.toBeUndefined()
+  })
+
+  test('nouvelle analyse : les photos et le mémo déjà déposés sont renvoyés à l’IA', async () => {
+    const id = await nouveauReleve()
+    const photo = await enregistrerFichier(BRUNO, id, 'notes.jpg', 'image/jpeg', Buffer.from('PHOTO-1'))
+    const memo = await enregistrerFichier(BRUNO, id, 'memo.webm', 'audio/webm', Buffer.from('MEMO-1'))
+    const premier = [{ mime: 'image/jpeg', base64: Buffer.from('PHOTO-1').toString('base64') }, { mime: 'audio/webm', base64: Buffer.from('MEMO-1').toString('base64') }]
+    await analyserLeReleve(db, BRUNO, id, { notes: 'n1', fichiers: premier, photos: [photo], memo }, { provider: ia(IA_S1), cache: memoire() })
+    let recus: FichierIa[] = []
+    const espion: IaProvider = { nom: 'gemini', genererJson: async (p) => { recus = p.fichiers ?? []; return IA_S1 } }
+    await analyserLeReleve(db, BRUNO, id, { notes: 'n2 corrigées', fichiers: [] }, { provider: espion, cache: memoire() })
+    expect(recus.map((f) => Buffer.from(f.base64, 'base64').toString()).sort()).toEqual(['MEMO-1', 'PHOTO-1'])
   })
 
   test('IA indisponible : rien n’est perdu, aucun ouvrage', async () => {

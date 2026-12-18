@@ -2,7 +2,7 @@ import type { PrismaClient } from '@/generated/prisma/client'
 import { ErreurMetier } from './acces'
 import { calculerFiche } from './calcul/fiche'
 import type { CategorieProduit, EntreeFiche, FicheCalculee, FournisseurCalcul, GammeCalcul, ParametresAtelier } from './calcul/types'
-import { lireReleve, type ContexteReleve } from './releve-service'
+import { lireReleve, trajetValide, verifierOuvrages, type ContexteReleve } from './releve-service'
 import type { Session } from './session-jeton'
 
 export type ActionFiche =
@@ -82,7 +82,8 @@ async function prochainNumero(db: PrismaClient, date: Date): Promise<string> {
 }
 
 export async function actionFiche(db: PrismaClient, s: Session, releveId: string, a: ActionFiche, date: Date = new Date()) {
-  const { releve, contact } = await lireReleve(db, s, releveId)
+  const { releve, contact, ouvrages } = await lireReleve(db, s, releveId)
+  if (a.action !== 'rejeter') verifierOuvrages(ouvrages)
   if (a.action === 'calculer') return nouvelleVersion(db, s, releveId, date)
 
   if (a.action === 'corriger') {
@@ -91,7 +92,7 @@ export async function actionFiche(db: PrismaClient, s: Session, releveId: string
     const maj: Partial<ContexteReleve> = {}
     if (garde(a.nbPoseurs) !== undefined) maj.nbPoseurs = a.nbPoseurs!
     if (garde(a.heures) !== undefined) maj.heuresCorrigees = a.heures!
-    if (garde(a.trajetMinutes) !== undefined) maj.trajet = { minutes: a.trajetMinutes!, km: c.trajet?.km ?? 0 }
+    if (garde(a.trajetMinutes) !== undefined) maj.trajet = trajetValide({ minutes: a.trajetMinutes!, km: c.trajet?.km ?? 0 })
     if (garde(a.deplacementCents) !== undefined) maj.deplacementSaisiCents = a.deplacementCents!
     if (a.remisePct !== undefined && a.remisePct !== null) maj.remiseCommercialePct = Math.min(Math.max(a.remisePct, 0), 50)
     await db.releve.update({ where: { id: releveId }, data: { contexte: { ...c, ...maj } as object } })
@@ -108,6 +109,7 @@ export async function actionFiche(db: PrismaClient, s: Session, releveId: string
 
   // valider
   if (!contact) throw new ErreurMetier('CLIENT_INCOMPLET', 'Client manquant')
+  if (releve.majLe > fiche.creeLe) throw new ErreurMetier('FICHE_PERIMEE', 'Le relevé a changé depuis le calcul : recalculez la fiche avant de la valider')
   const r = fiche.resultat as unknown as FicheCalculee
   if (!r.lignes.length) throw new ErreurMetier('FICHE_VIDE', 'Aucun ouvrage chiffré : complétez les références et les cotes')
   const principal = [...r.tva].sort((x, y) => y.baseCents - x.baseCents)[0]?.taux ?? 0.1

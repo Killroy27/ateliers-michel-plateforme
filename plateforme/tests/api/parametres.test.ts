@@ -66,6 +66,16 @@ describe('demandes de prix', () => {
     expect(c.prixConfirmeCents).toBe(182000)
     expect(c.confirmeLe).toEqual(DATE_DEMO)
   })
+  test('commercial : ne voit ni ne modifie les demandes d’un autre portefeuille', async () => {
+    const l = await listerDemandesPrix(db, ANAIS, DATE_DEMO)
+    const clients = l.flatMap((g) => g.demandes.map((d) => d.client))
+    expect(clients).toEqual(['Marine Dupont'])
+    const devisBernard = await db.devis.findFirstOrThrow({ where: { numero: 'DEV-2612-037' } })
+    const d = await db.demandePrix.findFirstOrThrow({ where: { devisId: devisBernard.id } })
+    const err = await actionDemandePrix(db, ANAIS, d.id, { action: 'relancer' }, DATE_DEMO).catch((e) => e)
+    expect(err).toBeInstanceOf(ErreurMetier)
+    expect(err.statut).toBe(404)
+  })
   test('confirmer sans prix : 400', async () => {
     const d = await db.demandePrix.findFirstOrThrow({ where: { statut: 'ATTENTE' } })
     const err = await actionDemandePrix(db, BRUNO, d.id, { action: 'confirmer' }, DATE_DEMO).catch((e) => e)

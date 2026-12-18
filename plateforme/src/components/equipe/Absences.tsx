@@ -2,6 +2,7 @@ import { carte, boutonSecondaire, champ, etiquette } from '../ui/styles'
 import { responsablesVisibles } from '@/lib/acces'
 import { prisma } from '@/lib/db'
 import type { Role, Session } from '@/lib/session-jeton'
+import { AnnulerTransfert } from './AnnulerTransfert'
 
 const jour = (d: Date) => d.toLocaleDateString('fr-FR')
 export const isoLocal = (d: Date) => d.toLocaleDateString('sv-SE')
@@ -24,7 +25,10 @@ export async function HistoriqueTransferts({ s }: { s: Session }) {
             return (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span><b>{nom(t.deUserId)}</b> → <b>{nom(t.versUserId)}</b> · du {jour(t.debut)} au {jour(t.fin)}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${etat === 'En cours' ? 'bg-accent-soft text-accent' : 'bg-fond text-gris'}`}>{etat}</span>
+                <span className="flex items-center gap-3">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${etat === 'En cours' ? 'bg-accent-soft text-accent' : 'bg-fond text-gris'}`}>{etat}</span>
+                  {etat !== 'Terminé' && (s.role === 'ADMIN' || s.userId === t.deUserId) && <AnnulerTransfert id={t.id} />}
+                </span>
               </li>
             )
           })}

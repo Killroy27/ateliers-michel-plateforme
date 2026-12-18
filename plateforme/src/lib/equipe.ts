@@ -21,6 +21,14 @@ export async function creerTransfert(db: PrismaClient, s: Session, e: { deUserId
   return db.transfert.create({ data: { atelierId: s.atelierId, deUserId: e.deUserId, versUserId: e.versUserId, debut, fin } })
 }
 
+/** Annule un remplacement (saisi par erreur ou retour anticipé) : réservé à l'admin ou au titulaire. */
+export async function annulerTransfert(db: PrismaClient, s: Session, id: string) {
+  const t = await db.transfert.findFirst({ where: { id, atelierId: s.atelierId } })
+  if (!t) throw new ErreurMetier('INTROUVABLE', 'Remplacement introuvable', 404)
+  if (s.role !== 'ADMIN' && s.userId !== t.deUserId) throw new ErreurMetier('INTERDIT', 'Seul le titulaire ou l’administrateur peut annuler ce remplacement', 403)
+  return db.transfert.delete({ where: { id } })
+}
+
 export interface Statistiques {
   periodeJours: number; devisEnvoyes: number; signes: number; refus: number; transformationPct: number
   signeHtCents: number; enAttenteHtCents: number; montantMoyenHtCents: number; delaiSignatureJours: number | null

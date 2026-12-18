@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { PrismaClient } from '@/generated/prisma/client'
 import { ErreurMetier, exigerContact } from './acces'
@@ -91,6 +91,19 @@ export async function lireReleve(db: PrismaClient, s: Session, id: string) {
   }
 }
 
+/** Un trajet n'est retenu que si durée et distance sont toutes deux renseignées ; sinon il est « non calculé ». */
+export function trajetValide(t: { minutes: number; km: number } | null | undefined): { minutes: number; km: number } | null {
+  return t && t.minutes > 0 && t.km > 0 ? t : null
+}
+
+/** Un devis ne se chiffre que sur des ouvrages confirmés, cotés et quantifiés. */
+export function verifierOuvrages(ouvrages: { confirme: boolean; largeurCm: number | null; hauteurCm: number | null; quantite: number | null }[]): void {
+  if (!ouvrages.length) throw new ErreurMetier('AUCUN_OUVRAGE', 'Ajoutez au moins un ouvrage')
+  if (ouvrages.some((o) => !o.confirme || !o.largeurCm || !o.hauteurCm || !o.quantite)) {
+    throw new ErreurMetier('COTES_A_VERIFIER', 'Cotes à vérifier : confirmez chaque ouvrage avec sa largeur, sa hauteur et sa quantité')
+  }
+}
+
 export async function enregistrerReleve(db: PrismaClient, s: Session, id: string, p: {
   client?: ClientSaisi; contexte?: Partial<ContexteReleve>; notes?: string; ouvrages?: OuvrageSaisi[]; etape?: number
 }): Promise<void> {
@@ -112,15 +125,12 @@ export async function enregistrerReleve(db: PrismaClient, s: Session, id: string
       else await db.ouvrage.create({ data: { ...data, releveId: id } })
     }
   }
-  const contexte = { ...CONTEXTE_VIDE, ...(r.contexte as object), ...(p.contexte ?? {}) } as ContexteReleve
+  // L'étape ne s'avance que par p.etape (contrôlée) : jamais par le contexte envoyé.
+  const { etape: _ignoree, ...contexteSaisi } = p.contexte ?? {}
+  const contexte = { ...CONTEXTE_VIDE, ...(r.contexte as object), ...contexteSaisi } as ContexteReleve
+  contexte.trajet = trajetValide(contexte.trajet)
   if (p.etape !== undefined) {
-    if (p.etape >= 4) {
-      const ouvrages = await db.ouvrage.findMany({ where: { releveId: id } })
-      if (!ouvrages.length) throw new ErreurMetier('AUCUN_OUVRAGE', 'Ajoutez au moins un ouvrage')
-      if (ouvrages.some((o) => !o.confirme || !o.largeurCm || !o.hauteurCm || !o.quantite)) {
-        throw new ErreurMetier('COTES_A_VERIFIER', 'Cotes à vérifier : confirmez chaque ouvrage avec sa largeur, sa hauteur et sa quantité')
-      }
-    }
+    if (p.etape >= 4) verifierOuvrages(await db.ouvrage.findMany({ where: { releveId: id } }))
     if (p.etape >= 2 && !contactId) throw new ErreurMetier('CLIENT_INCOMPLET', 'Renseignez le client et l’adresse du chantier')
     contexte.etape = Math.max(contexte.etape, p.etape)
   }
@@ -147,13 +157,21 @@ export function cheminStockage(relatif: string): string {
 
 /** Lecture IA du relevé : crée des ouvrages NON confirmés ; les réponses du formulaire priment sur l'IA. */
 export async function analyserLeReleve(db: PrismaClient, s: Session, id: string,
-  e: { notes: string; fichiers: FichierIa[]; photos?: PhotoReleve[] },
+  e: { notes: string; fichiers: FichierIa[]; photos?: PhotoReleve[]; memo?: PhotoReleve },
   deps: { provider?: IaProvider; cache?: CacheIaStore } = {},
 ): Promise<AnalyseReleve> {
   const r = await chargerReleve(db, s, id)
   const ctx = { ...CONTEXTE_VIDE, ...(r.contexte as object) } as ContexteReleve
-  const photos = [...((r.photos ?? []) as unknown as PhotoReleve[]), ...(e.photos ?? [])]
-  await db.releve.update({ where: { id }, data: { notes: e.notes, photos: photos as object[] } })
+  const anciennes = (r.photos ?? []) as unknown as PhotoReleve[]
+  const ancienMemo = r.memo ? (JSON.parse(r.memo) as PhotoReleve) : null
+  // Les pièces déjà déposées accompagnent toute nouvelle analyse (l'IA relit l'ensemble du relevé).
+  const dejaDeposes: FichierIa[] = []
+  for (const p of [...anciennes, ...(!e.memo && ancienMemo ? [ancienMemo] : [])]) {
+    try { dejaDeposes.push({ mime: p.mime, base64: (await readFile(cheminStockage(p.chemin))).toString('base64') }) } catch { /* fichier disparu : ignoré */ }
+  }
+  const photos = [...anciennes, ...(e.photos ?? [])]
+  await db.releve.update({ where: { id }, data: { notes: e.notes, photos: photos as object[], ...(e.memo ? { memo: JSON.stringify(e.memo) } : {}) } })
+  e = { ...e, fichiers: [...dejaDeposes, ...e.fichiers] }
 
   const gammes = await db.gamme.findMany({ where: { atelierId: s.atelierId, actif: true } })
   const fournisseurs = new Map((await db.fournisseur.findMany({ where: { atelierId: s.atelierId } })).map((f) => [f.id, f.nom]))

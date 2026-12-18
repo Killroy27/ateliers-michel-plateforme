@@ -7,7 +7,7 @@ import { extraireTarif, importerGammes } from '@/lib/ia/tarif'
 import { preparerBaseTest } from '../helpers/db'
 
 const XLSX = { nom: 'referentiels.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', contenu: readFileSync(path.resolve(__dirname, '../fixtures/referentiels-ateliers-michel.xlsx')) }
-const MAPPING = { colonnes: { ref: 'Ref_Produit', designation: 'Designation', categorie: 'Categorie', prix: 'Prix_Achat_HT', dimensions: 'Dimensions_Standard', largeur: null, hauteur: null, uw: 'Coef_Uw_Thermique', tempsPose: 'Temps_Pose_Heures', coefMarge: 'Coefficient_Marge' } }
+const MAPPING = { colonnes: { ref: 'Ref_Produit', designation: 'Designation', categorie: 'Categorie', fournisseur: 'Fournisseur', prix: 'Prix_Achat_HT', dimensions: 'Dimensions_Standard', largeur: null, hauteur: null, uw: 'Coef_Uw_Thermique', tempsPose: 'Temps_Pose_Heures', coefMarge: 'Coefficient_Marge' } }
 const factice = (r: unknown): IaProvider => ({ nom: 'gemini', genererJson: async () => r })
 const enPanne: IaProvider = { nom: 'gemini', genererJson: async () => { throw new Error('quota') } }
 const csv = (t: string) => ({ nom: 'tarif.csv', mime: 'text/csv', contenu: Buffer.from(t, 'utf8') })
@@ -36,6 +36,13 @@ describe('extraction de tarif', () => {
     const r = await extraireTarif(XLSX, 'K-Line', { provider: enPanne })
     expect(r.lignes).toHaveLength(14)
     expect(r.lignes.find((x) => x.ref === 'PVC-FEN-CONF-04')!.prixAchatHtCents).toBe(29000)
+  })
+  test('tableur multi-fournisseurs : chaque ligne garde son fournisseur', async () => {
+    for (const provider of [factice(MAPPING), enPanne]) {
+      const r = await extraireTarif(XLSX, 'K-Line', { provider })
+      expect(r.lignes.find((x) => x.ref === 'PVC-FEN-CONF-04')!.fournisseur).toBe('Deceuninck')
+      expect(r.lignes.find((x) => x.ref === 'KL-FEN-ALU-01')!.fournisseur).toBe('K-Line')
+    }
   })
   test('ligne au prix négatif ou aux cotes absurdes : rejetée', async () => {
     const r = await extraireTarif(csv('Ref;Designation;Prix HT;Largeur;Hauteur;Uw\nA-1;Fenêtre test;-50;120;100;1,3\nA-2;Fenêtre test 2;300;5000;100;9\nA-3;Fenêtre test 3;300;120;100;1,2'), 'Test', { provider: enPanne })
@@ -86,6 +93,20 @@ describe('import des gammes', () => {
     expect(neuf.prixAchatM2Cents).toBe(20000)
     expect(neuf.famille).toBe('Fenêtre PVC')
     expect(neuf.source).toContain('Import')
+  })
+  test('ligne d’un autre fournisseur : rattachée à ce fournisseur ; fournisseur inconnu : rejetée', async () => {
+    const kline = await db.fournisseur.findFirstOrThrow({ where: { nom: 'K-Line' } })
+    const millet = await db.fournisseur.findFirstOrThrow({ where: { nom: 'Millet Portes & Fenêtres' } })
+    const base = { designation: 'Fenêtre bois test', categorie: 'FENETRE' as const, prixAchatHtCents: 40000, largeurStdCm: 100, hauteurStdCm: 120, uw: 1.3, tempsPoseH: 2, coefMarge: null }
+    const r = await importerGammes(db, BRUNO, { fournisseurId: kline.id, lignes: [
+      { ...base, ref: 'MIL-TEST-01', fournisseur: 'millet portes & fenetres' },
+      { ...base, ref: 'XX-TEST-02', fournisseur: 'Fournisseur Inconnu SA' },
+      { ...base, ref: 'KL-TEST-03', fournisseur: null },
+    ] })
+    expect(r).toEqual({ crees: 2, misAJour: 0, rejetees: 1 })
+    expect((await db.gamme.findFirstOrThrow({ where: { ref: 'MIL-TEST-01' } })).fournisseurId).toBe(millet.id)
+    expect((await db.gamme.findFirstOrThrow({ where: { ref: 'KL-TEST-03' } })).fournisseurId).toBe(kline.id)
+    expect(await db.gamme.findFirst({ where: { ref: 'XX-TEST-02' } })).toBeNull()
   })
   test('volet : le coefficient est enregistré comme ΔR', async () => {
     const f = await db.fournisseur.findFirstOrThrow({ where: { nom: 'Bubendorff' } })

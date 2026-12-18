@@ -71,9 +71,11 @@ export function calculerFiche(e: EntreeFiche): FicheCalculee {
   const nbJours = Math.max(1, H / (p.heuresParJour * nbPoseurs))
 
   let deplacementCents = 0
-  if (!c.trajet) {
+  if (c.deplacementSaisiCents && c.deplacementSaisiCents > 0) {
+    deplacementCents = c.deplacementSaisiCents
+    sources.add('Déplacement saisi au point de contrôle')
+  } else if (!c.trajet) {
     alertes.push(alerte('TRAJET_NON_CALCULE'))
-    deplacementCents = c.deplacementSaisiCents ?? 0
   } else if (c.trajet.minutes > p.seuilTrajetMin) {
     deplacementCents = arrondirCents(c.trajet.km * 2 * nbJours * p.coutKmCents + nbPoseurs * p.forfaitDeplacementPoseurJourCents * nbJours)
     sources.add(`Trajet ${c.trajet.minutes.toFixed(0)} min, ${c.trajet.km.toFixed(1)} km aller`)

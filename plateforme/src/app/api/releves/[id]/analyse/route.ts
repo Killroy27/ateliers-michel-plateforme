@@ -18,12 +18,13 @@ export async function POST(req: Request, ctx: RouteContext<'/api/releves/[id]/an
       fichiers.push({ mime: f.type, base64: buf.toString('base64') })
     }
     const memo = form.get('memo')
+    let memoStocke: PhotoReleve | undefined
     if (memo instanceof File && memo.size > 0) {
       const buf = Buffer.from(await memo.arrayBuffer())
-      await enregistrerFichier(s, id, memo.name || 'memo.wav', memo.type || 'audio/wav', buf)
+      memoStocke = await enregistrerFichier(s, id, memo.name || 'memo.wav', memo.type || 'audio/wav', buf)
       fichiers.push({ mime: memo.type || 'audio/wav', base64: buf.toString('base64') })
     }
-    const analyse = await analyserLeReleve(db, s, id, { notes: String(form.get('notes') ?? ''), fichiers, photos })
+    const analyse = await analyserLeReleve(db, s, id, { notes: String(form.get('notes') ?? ''), fichiers, photos, memo: memoStocke })
     return { analyse: { source: analyse.source, erreur: analyse.erreur, transcription: analyse.transcription }, etat: await etatReleve(db, s, id) }
   })
 }
