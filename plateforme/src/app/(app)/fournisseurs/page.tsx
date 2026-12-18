@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { OrdrePreferences } from '@/components/reglages/OrdrePreferences'
-import { carte } from '@/components/ui/styles'
+import Link from 'next/link'
+import { boutonPrincipal, carte } from '@/components/ui/styles'
 import { prisma } from '@/lib/db'
 import { getSession } from '@/lib/session'
 
@@ -20,9 +21,12 @@ export default async function Fournisseurs() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-semibold">Fournisseurs</h1>
-        <p className="text-sm text-gris">{fournisseurs.length} fournisseurs · accords commerciaux et ordre de préférence utilisés par le calcul</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold">Fournisseurs</h1>
+          <p className="text-sm text-gris">{fournisseurs.length} fournisseurs · accords commerciaux et ordre de préférence utilisés par le calcul</p>
+        </div>
+        <Link href="/fournisseurs/import" className={boutonPrincipal}>Importer un tarif</Link>
       </div>
       <div className={`${carte} overflow-x-auto p-0`}>
         <table className="w-full text-sm">
