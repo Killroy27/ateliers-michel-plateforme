@@ -59,6 +59,7 @@ async function chargerReleve(db: PrismaClient, s: Session, id: string) {
   const r = await db.releve.findUnique({ where: { id } })
   if (!r || r.atelierId !== s.atelierId) throw new ErreurMetier('INTROUVABLE', 'Relevé introuvable', 404)
   if (r.contactId) await exigerContact(db, s, r.contactId)
+  else if (s.role !== 'ADMIN' && r.auteurId !== s.userId) throw new ErreurMetier('INTROUVABLE', 'Relevé introuvable', 404)
   return r
 }
 
