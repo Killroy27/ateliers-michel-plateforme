@@ -52,7 +52,8 @@ export interface ClientSaisi { prenom: string; nom: string; telephone: string; e
 
 export interface PhotoReleve { nom: string; mime: string; chemin: string }
 
-const STOCKAGE = path.resolve(process.cwd(), 'storage')
+/** Racine des fichiers ; STOCKAGE_DIR permet aux tests d'écrire ailleurs. */
+const racine = () => path.resolve(process.env.STOCKAGE_DIR || path.join(process.cwd(), 'storage'))
 
 async function chargerReleve(db: PrismaClient, s: Session, id: string) {
   const r = await db.releve.findUnique({ where: { id } })
@@ -129,7 +130,7 @@ export async function enregistrerReleve(db: PrismaClient, s: Session, id: string
 }
 
 export async function enregistrerFichier(s: Session, releveId: string, nom: string, mime: string, contenu: Buffer): Promise<PhotoReleve> {
-  const dossier = path.join(STOCKAGE, s.atelierId, releveId)
+  const dossier = path.join(racine(), s.atelierId, releveId)
   await mkdir(dossier, { recursive: true })
   const sur = `${Date.now()}-${nom.replace(/[^\w.-]/g, '_')}`
   await writeFile(path.join(dossier, sur), contenu)
@@ -137,8 +138,9 @@ export async function enregistrerFichier(s: Session, releveId: string, nom: stri
 }
 
 export function cheminStockage(relatif: string): string {
-  const absolu = path.resolve(STOCKAGE, relatif)
-  if (!absolu.startsWith(STOCKAGE + path.sep)) throw new ErreurMetier('INTERDIT', 'Chemin invalide', 403)
+  const base = racine()
+  const absolu = path.resolve(base, relatif)
+  if (!absolu.startsWith(base + path.sep)) throw new ErreurMetier('INTERDIT', 'Chemin invalide', 403)
   return absolu
 }
 
