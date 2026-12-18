@@ -126,9 +126,10 @@ export async function seeder(prisma: PrismaClient, aujourdHui: Date = new Date()
     { cle: 'simon', prenom: 'Léa', nom: 'Simon', ville: 'Angers', adresse: '30 boulevard Carnot, 49100 Angers', resp: 'bruno', tel: '01 99 00 00 23' },
   ]
   const ids: Record<string, string> = {}
-  for (const c of contacts) {
+  const ORIGINES = ['Site internet', 'Téléphone', 'Recommandation', 'Salon', 'Agence']
+  for (const [i, c] of contacts.entries()) {
     const r = await prisma.contact.create({ data: {
-      atelierId: ATELIER, prenom: c.prenom, nom: c.nom, telephone: c.tel, ville: c.ville, adresse: c.adresse, responsableId: c.resp,
+      atelierId: ATELIER, prenom: c.prenom, nom: c.nom, telephone: c.tel, ville: c.ville, adresse: c.adresse, responsableId: c.resp, origine: ORIGINES[i % 5],
       email: `${c.prenom.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}.${c.nom.toLowerCase()}@exemple.fr`, creeLe: jour(A, -30),
     } })
     ids[c.cle] = r.id
@@ -154,7 +155,7 @@ export async function seeder(prisma: PrismaClient, aujourdHui: Date = new Date()
       totalTtcCents: d.ttc, totalHtCents: ht(d.ttc, d.taux), tauxTvaPrincipal: d.taux ?? 0.1, creeLe: jour(A, (d.envoye ?? 0) - 1),
       envoyeLe: d.envoye !== undefined ? jour(A, d.envoye, 17) : null,
       prochaineRelance: d.relance !== undefined ? jour(A, d.relance, 8, 30) : null, nbRelances: d.nb ?? 0,
-      clotureLe: d.cloture !== undefined ? jour(A, d.cloture, 11) : null,
+      clotureLe: d.cloture !== undefined ? jour(A, d.cloture, 11) : null, motifRefus: d.statut === 'REFUSE' ? 'Prix' : null,
     } })
     devisIds[d.cle] = r.id
   }
@@ -171,10 +172,10 @@ export async function seeder(prisma: PrismaClient, aujourdHui: Date = new Date()
 
   await prisma.visite.createMany({ data: [
     { atelierId: ATELIER, contactId: ids.dupont, debut: jour(A, -3, 8, 30), type: 'RAPPEL', titre: 'Rappel · Marine Dupont' },
-    { atelierId: ATELIER, contactId: ids.robin, debut: jour(A, -1, 14), type: 'VISITE', titre: 'Visite chantier — Alex Robin' },
-    { atelierId: ATELIER, contactId: ids.pasquier, debut: jour(A, 0, 9, 30), type: 'VISITE', titre: 'Visite chantier — Luc Pasquier · 4 × Fenêtre PVC' },
-    { atelierId: ATELIER, contactId: ids.leroy, debut: jour(A, 0, 11), type: 'VISITE', titre: 'Visite chantier — Marie Leroy' },
-    { atelierId: ATELIER, contactId: ids.richard, debut: jour(A, 0, 16), type: 'VISITE', titre: 'Visite chantier — Inès Richard' },
+    { atelierId: ATELIER, contactId: ids.robin, debut: jour(A, -1, 14, 30), type: 'VISITE', titre: 'Visite chantier — Alex Robin', famille: 'Porte-fenêtre PVC', quantite: 2 },
+    { atelierId: ATELIER, contactId: ids.pasquier, debut: jour(A, 0, 9, 30), type: 'VISITE', titre: 'Visite chantier — Luc Pasquier · 4 × Fenêtre PVC', famille: 'Fenêtre PVC', quantite: 4 },
+    { atelierId: ATELIER, contactId: ids.leroy, debut: jour(A, 0, 11), type: 'VISITE', titre: 'Visite chantier — Marie Leroy', famille: 'Baie aluminium', quantite: 1 },
+    { atelierId: ATELIER, contactId: ids.richard, debut: jour(A, 0, 16), type: 'VISITE', titre: 'Visite chantier — Inès Richard', famille: 'Volet roulant', quantite: 3 },
     { atelierId: ATELIER, contactId: ids.rouxel, debut: jour(A, 1, 8, 30), type: 'RAPPEL', titre: 'Rappel · Ana Rouxel' },
   ] })
 

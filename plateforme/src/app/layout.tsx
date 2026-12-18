@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
-
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+import "./v9.css";
 
 export const metadata: Metadata = {
   title: "Ma journée · Ateliers Michel",
@@ -11,8 +9,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full font-sans">{children}</body>
+    <html lang="fr">
+      <head><meta name="robots" content="noindex,nofollow" /></head>
+      <body>{children}</body>
     </html>
   );
 }

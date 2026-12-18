@@ -41,6 +41,14 @@ model Parametres {
   relanceJours                       String
   equipementNacelleCents             Int
   equipementEchafaudageCents         Int
+  habillageMlCents                   Int       @default(1800)
+  placesVehicule                     Int       @default(2)
+  grueCents                          Int       @default(140000)
+  plafondMajorationPct               Float     @default(30)
+  surMesurePct                       Float     @default(15)
+  seuilRevisionHtCents               Int       @default(15000)
+  seuilRevisionPct                   Float     @default(5)
+  revisionMois                       Int       @default(6)
   modifiePar                         String?
   modifieLe                          DateTime?
 }
@@ -129,6 +137,8 @@ model Contact {
   adresse       String
   ville         String
   responsableId String
+  origine       String   @default("Site internet")
+  sansSuite     Boolean  @default(false)
   creeLe        DateTime @default(now())
 }
 
@@ -139,6 +149,8 @@ model Visite {
   debut     DateTime
   type      String
   titre     String
+  famille   String?
+  quantite  Int?
 }
 
 model Releve {
@@ -169,6 +181,7 @@ model Ouvrage {
   optionsIds  String  @default("")
   lectureIa   Json?
   confirme    Boolean @default(false)
+  details     Json?
 }
 
 model Fiche {
@@ -201,6 +214,9 @@ model Devis {
   prochaineRelance DateTime?
   nbRelances       Int       @default(0)
   clotureLe        DateTime?
+  version          Int       @default(1)
+  motifRefus       String?
+  poseLe           DateTime?
 }
 
 model Appel {
@@ -235,6 +251,11 @@ model Transfert {
   debut      DateTime
   fin        DateTime
   creeLe     DateTime @default(now())
+  definitif     Boolean   @default(false)
+  contactIds    String?
+  parUserId     String?
+  interrompuLe  DateTime?
+  interrompuPar String?
 }
 
 model CacheIa {

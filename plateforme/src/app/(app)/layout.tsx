@@ -1,8 +1,11 @@
 import { redirect } from 'next/navigation'
-import { Recherche } from '@/components/Recherche'
-import { Sidebar } from '@/components/Sidebar'
+import { ActionsAgenda } from '@/components/v9/agenda/actions'
+import { CoqueV9 } from '@/components/v9/coque'
+import { ActionsDossier } from '@/components/v9/dossier/actions'
+import { ActionsEquipe } from '@/components/v9/equipe/actions'
 import { trouverCompte } from '@/lib/comptes'
 import { prisma } from '@/lib/db'
+import { listerDemandesPrix } from '@/lib/reglages'
 import { listerRelances } from '@/lib/relances'
 import { getSession } from '@/lib/session'
 import { seDeconnecter } from '../(auth)/connexion/actions'
@@ -13,21 +16,13 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
   if (!session) redirect('/connexion')
   const compte = await trouverCompte(session.userId)
   if (!compte) redirect('/connexion')
-  const relances = await listerRelances(prisma, session)
+  const [relances, demandes] = await Promise.all([listerRelances(prisma, session), listerDemandesPrix(prisma, session)])
+  const prix = demandes.reduce((n, g) => n + g.demandes.filter((d) => d.statut === 'ATTENTE').length, 0)
   return (
-    <div className="flex min-h-screen">
-      <Sidebar prenom={compte.prenom} admin={session.role === 'ADMIN'} badges={{ '/relances': relances.length }} deconnexion={seDeconnecter} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-ligne bg-white px-8 py-3">
-          <Recherche />
-          <span className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">Mode démo</span>
-          <form action={nouveauReleve}><button className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Nouveau relevé</button></form>
-        </header>
-        <main className="flex-1 px-8 py-6">{children}</main>
-        <footer className="border-t border-ligne px-8 py-2 text-xs text-gris">
-          Mode démo · Données fictives · Aucune transmission externe vers les clients.
-        </footer>
-      </div>
-    </div>
+    <CoqueV9 utilisateur={{ id: compte.id, prenom: compte.prenom, admin: session.role === 'ADMIN' }}
+      badges={{ relances: relances.length, prix }} deconnexion={seDeconnecter} nouveauReleve={nouveauReleve}>
+      <ActionsDossier /><ActionsAgenda /><ActionsEquipe />
+      {children}
+    </CoqueV9>
   )
 }
