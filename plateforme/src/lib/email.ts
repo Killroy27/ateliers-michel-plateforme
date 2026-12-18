@@ -17,9 +17,9 @@ export function configEmail(env: Record<string, string | undefined> = process.en
   return { hote, port, utilisateur, motDePasse, expediteur: env.MAIL_FROM?.trim() || utilisateur, redirection: env.MAIL_REDIRECTION?.trim() || undefined }
 }
 
-const ADRESSE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const ADRESSE = /^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"().]+$/
 /** Domaines réservés aux exemples : jamais de vrai envoi vers eux. */
-const FICTIF = /@(exemple\.fr|example\.(com|org|net)|[^@]*\.example|[^@]*\.test|[^@]*\.invalid)$/i
+const FICTIF = /@(.*\.)?(exemple\.fr|example\.(com|org|net)|example|test|invalid|localhost)$/i
 
 export function verifierAdresse(a: string): string {
   const x = a.trim()
@@ -30,7 +30,7 @@ export function verifierAdresse(a: string): string {
 /** Adresse réellement utilisée : la redirection de démo si elle existe, sinon le client (jamais une adresse fictive). */
 export function destinataireEffectif(destinataire: string, c: ConfigEmail): string {
   if (c.redirection) return verifierAdresse(c.redirection)
-  if (FICTIF.test(destinataire)) {
+  if (FICTIF.test(destinataire.trim().replace(/\.+$/, ''))) {
     throw new ErreurMetier('ADRESSE_FICTIVE', 'Adresse fictive : renseignez MAIL_REDIRECTION pour la démo, ou une vraie adresse client.')
   }
   return destinataire

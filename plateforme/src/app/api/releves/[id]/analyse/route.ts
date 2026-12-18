@@ -14,14 +14,14 @@ export async function POST(req: Request, ctx: RouteContext<'/api/releves/[id]/an
     for (const f of form.getAll('photos').slice(0, MAX_PHOTOS)) {
       if (!(f instanceof File) || !f.type.startsWith('image/')) continue
       const buf = Buffer.from(await f.arrayBuffer())
-      photos.push(await enregistrerFichier(s, id, f.name, f.type, buf))
+      photos.push(await enregistrerFichier(db, s, id, f.name, f.type, buf))
       fichiers.push({ mime: f.type, base64: buf.toString('base64') })
     }
     const memo = form.get('memo')
     let memoStocke: PhotoReleve | undefined
     if (memo instanceof File && memo.size > 0) {
       const buf = Buffer.from(await memo.arrayBuffer())
-      memoStocke = await enregistrerFichier(s, id, memo.name || 'memo.wav', memo.type || 'audio/wav', buf)
+      memoStocke = await enregistrerFichier(db, s, id, memo.name || 'memo.wav', memo.type || 'audio/wav', buf)
       fichiers.push({ mime: memo.type || 'audio/wav', base64: buf.toString('base64') })
     }
     const analyse = await analyserLeReleve(db, s, id, { notes: String(form.get('notes') ?? ''), fichiers, photos, memo: memoStocke })

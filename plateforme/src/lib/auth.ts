@@ -14,28 +14,35 @@ interface Compteur { echecs: number; jusqua: number }
 const limiteur = new Map<string, Compteur>()
 export function viderLimiteur(): void { limiteur.clear() }
 
-function cle(email: string, ip: string) { return `${email}|${ip}` }
+/** Deux compteurs : par compte (une IP changeante ne contourne rien) et par compte + IP. */
+function cles(email: string, ip: string) { return [`@${email}`, `${email}|${ip}`] }
+
+function purger(t: number) {
+  if (limiteur.size < 5000) return
+  for (const [k, c] of limiteur) if (c.jusqua <= t) limiteur.delete(k)
+}
 
 export async function authentifier(
   db: PrismaClient, e: { email: string; motDePasse: string; ip: string }, maintenant: Date = new Date(),
 ): Promise<Session> {
   const email = e.email.trim().toLowerCase()
-  const k = cle(email, e.ip)
-  const c = limiteur.get(k)
-  if (c && c.echecs >= ESSAIS_MAX && c.jusqua > maintenant.getTime()) {
+  const t = maintenant.getTime()
+  const ks = cles(email, e.ip)
+  purger(t)
+  for (const k of ks) { const c = limiteur.get(k); if (c && c.jusqua <= t) limiteur.delete(k) }
+  if (ks.some((k) => (limiteur.get(k)?.echecs ?? 0) >= ESSAIS_MAX)) {
     throw new ErreurMetier('BLOQUE', 'Trop de tentatives. Réessayez dans quelques minutes.', 429)
   }
-  if (c && c.jusqua <= maintenant.getTime()) limiteur.delete(k)
+  // L'essai est réservé avant toute attente : des requêtes parallèles ne passent pas toutes le contrôle.
+  for (const k of ks) limiteur.set(k, { echecs: (limiteur.get(k)?.echecs ?? 0) + 1, jusqua: t + BLOCAGE_MS })
 
   const u = email ? await db.utilisateur.findFirst({ where: { email } }) : null
   empreinteLeurre ??= hacherMotDePasse('leurre-jamais-utilise')
   const ok = await verifierMotDePasse(e.motDePasse, u?.motDePasseHash ?? await empreinteLeurre)
   if (!u || !u.actif || !u.motDePasseHash || !ok) {
-    const n = (limiteur.get(k)?.echecs ?? 0) + 1
-    limiteur.set(k, { echecs: n, jusqua: maintenant.getTime() + BLOCAGE_MS })
     throw new ErreurMetier('IDENTIFIANTS', 'E-mail ou mot de passe incorrect.', 401)
   }
-  limiteur.delete(k)
+  for (const k of ks) limiteur.delete(k)
   await db.utilisateur.update({ where: { id: u.id }, data: { derniereConnexion: maintenant } })
   return { userId: u.id, atelierId: u.atelierId, role: u.role as Role, v: u.versionSession }
 }

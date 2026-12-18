@@ -207,12 +207,29 @@ export async function enregistrerReleve(db: PrismaClient, s: Session, id: string
   } })
 }
 
-export async function enregistrerFichier(s: Session, releveId: string, nom: string, mime: string, contenu: Buffer): Promise<PhotoReleve> {
-  const dossier = path.join(racine(), s.atelierId, releveId)
+const ID_RELEVE = /^[A-Za-z0-9_-]{1,64}$/
+
+/** Écrit un fichier du relevé, après contrôle d'accès : rien n'est écrit pour un relevé inconnu ou d'un collègue. */
+export async function enregistrerFichier(db: PrismaClient, s: Session, releveId: string, nom: string, mime: string, contenu: Buffer): Promise<PhotoReleve> {
+  if (!ID_RELEVE.test(releveId)) throw new ErreurMetier('INTROUVABLE', 'Relevé introuvable', 404)
+  await chargerReleve(db, s, releveId)
+  const dossier = cheminStockage(path.join(s.atelierId, releveId))
   await mkdir(dossier, { recursive: true })
   const sur = `${Date.now()}-${nom.replace(/[^\w.-]/g, '_')}`
   await writeFile(path.join(dossier, sur), contenu)
   return { nom, mime, chemin: `${s.atelierId}/${releveId}/${sur}` }
+}
+
+/** Sert une photo ou le mémo d'un relevé accessible ; tout autre chemin, même dans le dossier, est introuvable. */
+export async function lireFichierReleve(db: PrismaClient, s: Session, chemin: string[]): Promise<{ contenu: Buffer; mime: string }> {
+  const [atelierId, releveId] = chemin
+  if (atelierId !== s.atelierId || !releveId || !ID_RELEVE.test(releveId)) throw new ErreurMetier('INTROUVABLE', 'Fichier introuvable', 404)
+  const r = await chargerReleve(db, s, releveId)
+  const voulu = chemin.join('/')
+  const memo = r.memo ? (JSON.parse(r.memo) as PhotoReleve) : null
+  const f = [...((r.photos ?? []) as unknown as PhotoReleve[]), ...(memo ? [memo] : [])].find((p) => p.chemin === voulu)
+  if (!f) throw new ErreurMetier('INTROUVABLE', 'Fichier introuvable', 404)
+  return { contenu: await readFile(cheminStockage(f.chemin)), mime: f.mime }
 }
 
 export function cheminStockage(relatif: string): string {
