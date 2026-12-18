@@ -5,8 +5,9 @@ import { creerContact, type NouveauContact } from './dossiers'
 import { parametresAtelier } from './fiche-service'
 import type { Session } from './session-jeton'
 
-export type ResultatAppel = 'SIGNE' | 'REFUSE' | 'RELANCE' | 'PAS_DE_REPONSE'
-const RESULTATS: ResultatAppel[] = ['SIGNE', 'REFUSE', 'RELANCE', 'PAS_DE_REPONSE']
+/** `callForm` : Pas joint (PAS_DE_REPONSE), Joint (JOINT), Rappeler le… (RAPPELER). SIGNE / REFUSE / RELANCE : anciens résultats, conservés. */
+export type ResultatAppel = 'SIGNE' | 'REFUSE' | 'RELANCE' | 'PAS_DE_REPONSE' | 'JOINT' | 'RAPPELER'
+const RESULTATS: ResultatAppel[] = ['SIGNE', 'REFUSE', 'RELANCE', 'PAS_DE_REPONSE', 'JOINT', 'RAPPELER']
 
 const finJour = (d: Date) => { const f = new Date(d); f.setHours(23, 59, 59, 999); return f }
 
@@ -16,7 +17,7 @@ async function contactsVisibles(db: PrismaClient, s: Session, date: Date) {
 }
 
 export interface Relance {
-  devisId: string; numero: string; contactId: string; client: string; telephone: string; responsable: string
+  devisId: string; numero: string; contactId: string; client: string; telephone: string; responsable: string; responsableId: string
   totalTtcCents: number; echeance: Date; nbRelances: number; envoyeLe: Date | null
   dernierAppel: { date: Date; resultat: string; note: string | null } | null
 }
@@ -37,15 +38,22 @@ export async function listerRelances(db: PrismaClient, s: Session, aujourdHui: D
     const a = appels.find((x) => x.devisId === d.id)
     return {
       devisId: d.id, numero: d.numero, contactId: c.id, client: `${c.prenom} ${c.nom}`, telephone: c.telephone,
-      responsable: users.find((u) => u.id === d.responsableId)?.prenom ?? d.responsableId,
+      responsable: users.find((u) => u.id === c.responsableId)?.prenom ?? c.responsableId, responsableId: c.responsableId,
       totalTtcCents: d.totalTtcCents, echeance: d.prochaineRelance!, nbRelances: d.nbRelances, envoyeLe: d.envoyeLe,
       dernierAppel: a ? { date: a.date, resultat: a.resultat, note: a.note } : null,
     }
   })
 }
 
-export async function noterAppel(db: PrismaClient, s: Session, devisId: string, e: { resultat: ResultatAppel; note?: string }, date: Date = new Date()) {
+export async function noterAppel(db: PrismaClient, s: Session, devisId: string, e: { resultat: ResultatAppel; note?: string; rappelLe?: Date }, date: Date = new Date()) {
   if (!RESULTATS.includes(e.resultat)) throw new ErreurMetier('RESULTAT', 'Résultat d’appel inconnu')
+  let rappel: Date | null = null
+  if (e.resultat === 'RAPPELER') {
+    if (!(e.rappelLe instanceof Date) || Number.isNaN(e.rappelLe.getTime())) throw new ErreurMetier('DATE', 'Indiquez la date de rappel')
+    const demain = new Date(date); demain.setHours(0, 0, 0, 0); demain.setDate(demain.getDate() + 1)
+    rappel = new Date(e.rappelLe); rappel.setHours(9, 0, 0, 0)
+    if (rappel < demain) throw new ErreurMetier('DATE', 'La date de rappel doit être au plus tôt demain')
+  }
   const { devis } = await chargerDevis(db, s, devisId)
   if (!['ENVOYE', 'RELANCE'].includes(devis.statut)) throw new ErreurMetier('STATUT', `Devis au statut ${devis.statut} : pas de relance possible`)
   const note = typeof e.note === 'string' ? e.note.trim().slice(0, 500) || null : null
@@ -53,9 +61,13 @@ export async function noterAppel(db: PrismaClient, s: Session, devisId: string, 
   if (e.resultat === 'SIGNE' || e.resultat === 'REFUSE') {
     return db.devis.update({ where: { id: devisId }, data: { statut: e.resultat, clotureLe: date, prochaineRelance: null } })
   }
-  const params = await parametresAtelier(db, s.atelierId)
-  const delai = params.relanceJours[Math.min(devis.nbRelances, params.relanceJours.length - 1)] ?? 3
-  const prochaine = new Date(date); prochaine.setDate(prochaine.getDate() + delai); prochaine.setHours(9, 0, 0, 0)
+  let prochaine = rappel
+  if (!prochaine) {
+    // Pas joint / Joint : relance suivante selon le calendrier Parametres.relanceJours.
+    const params = await parametresAtelier(db, s.atelierId)
+    const delai = params.relanceJours[Math.min(devis.nbRelances, params.relanceJours.length - 1)] ?? 3
+    prochaine = new Date(date); prochaine.setDate(prochaine.getDate() + delai); prochaine.setHours(9, 0, 0, 0)
+  }
   return db.devis.update({ where: { id: devisId }, data: { statut: 'RELANCE', nbRelances: devis.nbRelances + 1, prochaineRelance: prochaine } })
 }
 

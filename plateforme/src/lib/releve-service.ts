@@ -29,12 +29,65 @@ export interface ContexteReleve {
   etape: number
   incertitudes: string[]
   consignesRetirees: string[]
+  /** Logistique V9. */
+  accesDifficile: boolean
+  fraisAnnexesCents: number | null
+  grue: boolean
+  materielLourd: boolean
+  /** null = nombre de véhicules calculé automatiquement. */
+  nbVehicules: number | null
+  heuresPose: number | null
+  heuresDepose: number | null
+  grandDeplacementCents: number | null
+  commentaireInterne: string
 }
 
 export const CONTEXTE_VIDE: ContexteReleve = {
   batiment: null, intervention: null, etage: null, sansAscenseur: false, hyperCentre: false, logementPlus2Ans: null,
   equipement: 'aucun', nbPoseurs: null, acces: '', fournisseurPrefere: null, trajet: null, trajetCalcule: false,
   deplacementSaisiCents: null, remiseCommercialePct: 0, heuresCorrigees: null, etape: 1, incertitudes: [], consignesRetirees: [],
+  accesDifficile: false, fraisAnnexesCents: null, grue: false, materielLourd: false, nbVehicules: null, heuresPose: null, heuresDepose: null,
+  grandDeplacementCents: null, commentaireInterne: '',
+}
+
+/** Détails libres d'un ouvrage (Ouvrage.details) : finition, sur-mesure, options et TVA choisie. */
+export interface DetailsOuvrage {
+  finition?: string
+  surMesure?: boolean
+  /** Prix indicatif HT par unité, hors options. */
+  prixIndicatifCents?: number | null
+  tauxTva?: 0.055 | 0.1 | 0.2 | null
+  vitrage?: string
+  ouverture?: string
+  ral?: string
+  quincaillerie?: string
+  motorisation?: string
+  accessoire?: string
+  uw?: number | null
+  sw?: number | null
+  /** Options HT par unité, saisies sur tarif vérifié. */
+  optionsHtCents?: number | null
+}
+
+const TAUX_TVA = [0.055, 0.1, 0.2] as const
+const montant = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : null)
+const mesure = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
+const texte = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : undefined)
+
+/** Nettoie les détails reçus du navigateur : montants positifs en centimes, TVA parmi les trois taux. */
+export function nettoyerDetails(d: unknown): DetailsOuvrage {
+  const x = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
+  const r: DetailsOuvrage = {
+    surMesure: x.surMesure === true,
+    prixIndicatifCents: montant(x.prixIndicatifCents),
+    tauxTva: TAUX_TVA.find((t) => t === x.tauxTva) ?? null,
+    uw: mesure(x.uw), sw: mesure(x.sw), optionsHtCents: montant(x.optionsHtCents),
+  }
+  for (const k of ['finition', 'vitrage', 'ouverture', 'ral', 'quincaillerie', 'motorisation', 'accessoire'] as const) {
+    const t = texte(x[k])
+    if (t !== undefined) r[k] = t
+  }
+  return r
 }
 
 export interface OuvrageSaisi {
@@ -46,6 +99,8 @@ export interface OuvrageSaisi {
   hauteurCm: number | null
   optionsIds?: string
   confirme: boolean
+  /** Nettoyé à l’enregistrement (voir nettoyerDetails). */
+  details?: DetailsOuvrage | unknown
 }
 
 export interface ClientSaisi { prenom: string; nom: string; telephone: string; email: string; adresse: string }
@@ -106,6 +161,10 @@ export function verifierOuvrages(ouvrages: { confirme: boolean; largeurCm: numbe
 
 export async function enregistrerReleve(db: PrismaClient, s: Session, id: string, p: {
   client?: ClientSaisi; contexte?: Partial<ContexteReleve>; notes?: string; ouvrages?: OuvrageSaisi[]; etape?: number
+  /** Chemins des photos à garder (les autres sont retirées du relevé). */
+  photos?: string[]
+  /** null = mémo vocal supprimé. */
+  memo?: null
 }): Promise<void> {
   const r = await chargerReleve(db, s, id)
   let contactId = r.contactId
@@ -120,8 +179,12 @@ export async function enregistrerReleve(db: PrismaClient, s: Session, id: string
     const gardes = p.ouvrages.filter((o) => o.id).map((o) => o.id!)
     await db.ouvrage.deleteMany({ where: { releveId: id, id: { notIn: gardes } } })
     for (const [ordre, o] of p.ouvrages.entries()) {
-      const data = { ordre, gammeRef: o.gammeRef, designation: o.designation, quantite: o.quantite, largeurCm: o.largeurCm, hauteurCm: o.hauteurCm, optionsIds: o.optionsIds ?? '', confirme: o.confirme }
-      if (o.id) await db.ouvrage.update({ where: { id: o.id }, data })
+      const data = {
+        ordre, gammeRef: o.gammeRef, designation: o.designation, quantite: o.quantite, largeurCm: o.largeurCm, hauteurCm: o.hauteurCm,
+        optionsIds: o.optionsIds ?? '', confirme: o.confirme, ...(o.details !== undefined ? { details: nettoyerDetails(o.details) as object } : {}),
+      }
+      // updateMany borné au relevé : un identifiant d'un autre relevé ne peut pas être modifié.
+      if (o.id) await db.ouvrage.updateMany({ where: { id: o.id, releveId: id }, data })
       else await db.ouvrage.create({ data: { ...data, releveId: id } })
     }
   }
@@ -129,13 +192,17 @@ export async function enregistrerReleve(db: PrismaClient, s: Session, id: string
   const { etape: _ignoree, ...contexteSaisi } = p.contexte ?? {}
   const contexte = { ...CONTEXTE_VIDE, ...(r.contexte as object), ...contexteSaisi } as ContexteReleve
   contexte.trajet = trajetValide(contexte.trajet)
+  contexte.remiseCommercialePct = Math.min(Math.max(Number(contexte.remiseCommercialePct) || 0, 0), 50)
   if (p.etape !== undefined) {
-    if (p.etape >= 4) verifierOuvrages(await db.ouvrage.findMany({ where: { releveId: id } }))
+    // Passer à la logistique vaut validation des ouvrages par le commercial : ils doivent être confirmés et cotés.
+    if (p.etape >= 3) verifierOuvrages(await db.ouvrage.findMany({ where: { releveId: id } }))
     if (p.etape >= 2 && !contactId) throw new ErreurMetier('CLIENT_INCOMPLET', 'Renseignez le client et l’adresse du chantier')
     contexte.etape = Math.max(contexte.etape, p.etape)
   }
   await db.releve.update({ where: { id }, data: {
     contactId, contexte: contexte as object, ...(p.notes !== undefined ? { notes: p.notes } : {}),
+    ...(p.photos ? { photos: ((r.photos ?? []) as unknown as PhotoReleve[]).filter((x) => p.photos!.includes(x.chemin)) as object[] } : {}),
+    ...(p.memo === null ? { memo: null } : {}),
     statut: contexte.etape >= 4 ? 'OUVRAGES_VALIDES' : r.statut,
   } })
 }

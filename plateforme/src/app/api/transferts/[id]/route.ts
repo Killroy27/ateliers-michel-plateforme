@@ -1,7 +1,8 @@
 import { route } from '@/lib/api'
-import { annulerTransfert } from '@/lib/equipe'
+import { interrompreTransfert } from '@/lib/equipe'
 
-export async function DELETE(_req: Request, ctx: RouteContext<'/api/transferts/[id]'>) {
+/** `stopMove` : « Arrêter le remplacement » (fin immédiate, l'historique est conservé). */
+export async function PATCH(_req: Request, ctx: RouteContext<'/api/transferts/[id]'>) {
   const { id } = await ctx.params
-  return route(async (s, db) => ({ transfert: await annulerTransfert(db, s, id) }))
+  return route(async (s, db) => ({ transfert: await interrompreTransfert(db, s, id) }))
 }

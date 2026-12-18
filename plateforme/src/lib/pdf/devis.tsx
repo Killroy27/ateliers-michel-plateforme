@@ -62,8 +62,8 @@ function Ligne({ l }: { l: LigneCalculee }) {
     <View style={s.ligne} wrap={false}>
       <Text style={s.c1}>{PICTO[l.categorie] ?? ''}</Text>
       <View style={s.c2}>
-        <Text style={s.gras}>{propre(l.designation)}</Text>
-        <Text style={s.petit}>{propre(`Réf. ${l.gammeRef}${perf ? ' · ' + perf : ''}`)}</Text>
+        <Text style={s.gras}>{propre(`${l.designation}${l.indicatif ? ' · sur mesure, prix indicatif' : ''}`)}</Text>
+        <Text style={s.petit}>{propre(`Réf. ${l.gammeRef}${perf ? ' · ' + perf : ''}${l.habillageCents ? ` · habillage ${eur(l.habillageCents)} HT` : ''}`)}</Text>
       </View>
       <Text style={s.c3}>{propre(`${l.largeurCm} × ${l.hauteurCm} cm`)}</Text>
       <Text style={s.c4}>{l.quantite}</Text>
@@ -81,11 +81,13 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
   const tauxTtc = Math.round(d.tauxHoraireCents * (1 + (f.tva[0]?.taux ?? 0.1)))
   const reduit = f.lignes.some((l) => l.tauxTva < 0.1)
   const postes: [string, number][] = [
-    ['Fournitures (menuiseries et options)', f.fournituresCents],
+    [f.habillageCents ? `Fournitures (menuiseries, options et habillage ${eur(f.habillageCents)})` : 'Fournitures (menuiseries et options)', f.fournituresCents],
     [`Main-d'œuvre de pose : ${num(f.heures.total)} h × ${eur(d.tauxHoraireCents)} HT (${eur(tauxTtc)} TTC) — ${f.nbPoseurs} poseur(s), ${num(f.nbJours, 1)} jour(s)`, f.moCents],
     ['Déplacement', f.deplacementCents],
     ['Repas des poseurs', f.repasCents],
     ['Équipement (nacelle / échafaudage)', f.equipementCents],
+    ['Location de grue', f.grueCents ?? 0],
+    ['Frais annexes', f.fraisAnnexesCents ?? 0],
     ['Énergie et consommables', f.energieCents],
   ]
   return (
@@ -144,10 +146,16 @@ export function DevisPdf({ d }: { d: DonneesDevisPdf }) {
             <View key={t.taux} style={s.total}><Text>{propre(`TVA ${pct(t.taux)} sur ${eur(t.baseCents)}`)}</Text><Text>{eur(t.montantCents)}</Text></View>
           ))}
           <View style={[s.total, { borderTopWidth: 1, borderTopColor: ORANGE, marginTop: 4, paddingTop: 4 }]}>
-            <Text style={[s.gras, { fontSize: 11 }]}>Total TTC</Text><Text style={[s.gras, { fontSize: 11 }]}>{eur(f.totalTtcCents)}</Text>
+            <Text style={[s.gras, { fontSize: 11 }]}>{f.indicatif ? 'Total TTC estimatif' : 'Total TTC'}</Text><Text style={[s.gras, { fontSize: 11 }]}>{eur(f.totalTtcCents)}</Text>
           </View>
           <View style={s.total}><Text>{propre(`Acompte à la commande (${pct(d.acomptePct / 100)})`)}</Text><Text>{eur(f.acompteCents)}</Text></View>
         </View>
+        {f.indicatif && (
+          <View style={s.bloc}>
+            <Text style={s.gras}>Prix indicatif, sous réserve de confirmation fournisseur</Text>
+            <Text>{propre('Les ouvrages sur mesure sont chiffrés à titre indicatif. Une révision vous sera proposée avant commande si le prix confirmé par le fournisseur dépasse le seuil prévu aux conditions.')}</Text>
+          </View>
+        )}
         <Text style={[s.titre, { fontSize: 10 }]}>Mentions fiscales</Text>
         {d.regles.map((r) => (
           <Text key={r.code} style={{ marginBottom: 4 }}>{propre(`${r.code} — ${r.mention} (${r.source})`)}</Text>

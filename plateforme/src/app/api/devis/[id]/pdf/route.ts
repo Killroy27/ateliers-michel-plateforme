@@ -10,15 +10,17 @@ export async function POST(_: Request, ctx: RouteContext<'/api/devis/[id]/pdf'>)
   })
 }
 
-/** Sert le PDF (le génère s'il manque). */
+/** Sert le PDF (le génère s'il manque). `?fiche=` : version archivée ; `?telecharger` : en pièce jointe. */
 export async function GET(req: Request, ctx: RouteContext<'/api/devis/[id]/pdf'>) {
   const { id } = await ctx.params
-  const telecharger = new URL(req.url).searchParams.has('telecharger')
+  const url = new URL(req.url)
+  const telecharger = url.searchParams.has('telecharger')
+  const fiche = url.searchParams.get('fiche') ?? undefined
   return route(async (s, db) => {
-    const { numero, contenu } = await lirePdfDevis(db, s, id)
+    const { fichier, contenu } = await lirePdfDevis(db, s, id, fiche)
     return new Response(new Uint8Array(contenu), { headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `${telecharger ? 'attachment' : 'inline'}; filename="${numero}.pdf"`,
+      'Content-Disposition': `${telecharger ? 'attachment' : 'inline'}; filename="${fichier}"`,
       'Cache-Control': 'private, no-store',
     } })
   })

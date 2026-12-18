@@ -9,18 +9,32 @@ function exigerAdmin(s: Session) {
 
 const pct = z.number({ error: 'nombre attendu' }).min(0, { error: 'entre 0 et 100' }).max(100, { error: 'entre 0 et 100' })
 const cents = z.number({ error: 'nombre attendu' }).int({ error: 'montant invalide' }).min(0, { error: 'doit être positif' })
-const LIBELLES: Record<string, string> = {
-  tauxHoraireCents: 'Taux horaire', heuresParJour: 'Heures par jour', poseursParDefaut: 'Poseurs par défaut', seuilTrajetMin: 'Seuil de trajet',
-  coutKmCents: 'Coût au km', forfaitDeplacementPoseurJourCents: 'Forfait poseur / jour', repasParHeureCents: 'Repas par heure',
-  energiePct: 'Énergie (%)', majAccesPct: 'Accès difficile (%)', majCentrePct: 'Centre-ville (%)', majDeposePct: 'Dépose totale (%)',
-  acomptePct: 'Acompte (%)', validiteJours: 'Validité', relanceJours: 'Relances', equipementNacelleCents: 'Nacelle', equipementEchafaudageCents: 'Échafaudage',
+const entier = (min: number, max: number) => z.number({ error: 'nombre attendu' }).int({ error: 'nombre entier attendu' })
+  .min(min, { error: `entre ${min} et ${max}` }).max(max, { error: `entre ${min} et ${max}` })
+/** Libellés des champs : ceux de la carte « Paramètres » de la maquette (`settings`), repris dans les messages d'erreur. */
+export const LIBELLES: Record<string, string> = {
+  // Main-d’œuvre
+  tauxHoraireCents: 'Taux horaire HT (€)', heuresParJour: 'Journée (h)', repasParHeureCents: 'Repas (€ / h)', habillageMlCents: 'Habillage HT (€ / m)',
+  // Déplacements
+  coutKmCents: 'Indemnité HT (€ / km)', seuilTrajetMin: 'Franchise (min)', placesVehicule: 'Places par véhicule', grueCents: 'Location grue HT (€)',
+  // Majorations
+  energiePct: 'Énergie (%)', majAccesPct: 'Accès (%)', majCentrePct: 'Centre-ville (%)', plafondMajorationPct: 'Plafond (%)', surMesurePct: 'Sur-mesure (%)',
+  // Devis et relances
+  seuilRevisionHtCents: 'Seuil HT (€)', seuilRevisionPct: 'Seuil TTC (%)', validiteJours: 'Validité (jours)', acomptePct: 'Acompte (%)',
+  relanceJours: 'Relances (jours)', revisionMois: 'Révision (mois)',
+  // Hors maquette, toujours utilisés par le moteur
+  poseursParDefaut: 'Poseurs par défaut', forfaitDeplacementPoseurJourCents: 'Forfait poseur / jour', majDeposePct: 'Dépose totale (%)',
+  equipementNacelleCents: 'Nacelle', equipementEchafaudageCents: 'Échafaudage',
 }
-/** Seuls les champs utilisés par le moteur de calcul sont modifiables. */
+/** Champs modifiables (montants en centimes). */
 export const SchemaParametres = z.object({
-  tauxHoraireCents: cents, heuresParJour: z.number().min(1).max(24), poseursParDefaut: z.number().int().min(1).max(10),
-  seuilTrajetMin: z.number().min(0), coutKmCents: cents, forfaitDeplacementPoseurJourCents: cents, repasParHeureCents: cents,
-  energiePct: pct, majAccesPct: pct, majCentrePct: pct, majDeposePct: pct, acomptePct: pct,
-  validiteJours: z.number().int().min(1).max(365), relanceJours: z.string().regex(/^\d+(,\d+)*$/, 'Ex. : 3,7,14'),
+  tauxHoraireCents: cents.min(1, { error: 'doit être supérieur à zéro' }), heuresParJour: z.number({ error: 'nombre attendu' }).min(1, { error: 'entre 1 et 24' }).max(24, { error: 'entre 1 et 24' }),
+  repasParHeureCents: cents, habillageMlCents: cents,
+  coutKmCents: cents, seuilTrajetMin: z.number({ error: 'nombre attendu' }).min(0, { error: 'doit être positif' }), placesVehicule: entier(1, 9), grueCents: cents,
+  energiePct: pct, majAccesPct: pct, majCentrePct: pct, plafondMajorationPct: pct, surMesurePct: pct,
+  seuilRevisionHtCents: cents, seuilRevisionPct: pct, validiteJours: entier(1, 365), acomptePct: pct,
+  relanceJours: z.string({ error: 'texte attendu' }).regex(/^\d+(,\d+)*$/, { error: 'séparer les jours par une virgule (ex. 3,7,14)' }), revisionMois: entier(1, 60),
+  poseursParDefaut: entier(1, 10), forfaitDeplacementPoseurJourCents: cents, majDeposePct: pct,
   equipementNacelleCents: cents, equipementEchafaudageCents: cents,
 }).partial().strict()
 export type ModifParametres = z.infer<typeof SchemaParametres>
@@ -38,6 +52,11 @@ export async function ordonnerPreferences(db: PrismaClient, s: Session, e: { fam
   if (!e.famille || !Array.isArray(e.fournisseurIds)) throw new ErreurMetier('PREFERENCE_INVALIDE', 'Famille et fournisseurs requis')
   const connus = await db.fournisseur.count({ where: { atelierId: s.atelierId, id: { in: e.fournisseurIds } } })
   if (connus !== new Set(e.fournisseurIds).size || connus !== e.fournisseurIds.length) throw new ErreurMetier('FOURNISSEUR_INCONNU', 'Fournisseur inconnu ou en double')
+  // `rank8` ne fait que réordonner : la liste doit reprendre exactement les fournisseurs de la famille.
+  const actuels = await db.preferenceFournisseur.findMany({ where: { atelierId: s.atelierId, famille: e.famille } })
+  if (!actuels.length) throw new ErreurMetier('FAMILLE_INCONNUE', 'Famille de produits inconnue')
+  const memes = actuels.length === e.fournisseurIds.length && actuels.every((p) => e.fournisseurIds!.includes(p.fournisseurId))
+  if (!memes) throw new ErreurMetier('PREFERENCE_INVALIDE', 'L’ordre doit reprendre tous les fournisseurs de la famille')
   await db.$transaction([
     db.preferenceFournisseur.deleteMany({ where: { atelierId: s.atelierId, famille: e.famille } }),
     db.preferenceFournisseur.createMany({ data: e.fournisseurIds.map((fournisseurId, i) => ({ atelierId: s.atelierId, famille: e.famille!, fournisseurId, rang: i + 1 })) }),

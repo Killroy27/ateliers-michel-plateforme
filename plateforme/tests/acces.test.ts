@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { PrismaClient } from '@/generated/prisma/client'
 import { ErreurMetier, peutVoirContact } from '@/lib/acces'
 import { lireReleve } from '@/lib/releve-service'
-import { annulerTransfert, creerTransfert, statistiques } from '@/lib/equipe'
+import { creerTransfert, interrompreTransfert, statistiques } from '@/lib/equipe'
 import { DATE_DEMO, preparerBaseTest } from './helpers/db'
 
 let db: PrismaClient
@@ -33,7 +33,7 @@ describe('règles d’accès', () => {
     expect((await lireReleve(db, ANAIS, r.id).catch((e) => e)).statut).toBe(404)
   })
   test('transfert Nicolas → Anaïs du 17 au 20/12', async () => {
-    await creerTransfert(db, BRUNO, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-17', fin: '2026-12-20' })
+    await creerTransfert(db, BRUNO, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-17', fin: '2026-12-20' }, DATE_DEMO)
     expect(await peutVoirContact(db, ANAIS, bernard, le('18'))).toBe(true)
     expect(await peutVoirContact(db, ANAIS, bernard, le('20'))).toBe(true)
     expect(await peutVoirContact(db, ANAIS, bernard, le('21'))).toBe(false)
@@ -42,26 +42,26 @@ describe('règles d’accès', () => {
     expect(await peutVoirContact(db, BRUNO, bernard, le('18'))).toBe(true)
   })
   test('transfert : un commercial ne transfère que ses propres contacts', async () => {
-    const err = await creerTransfert(db, ANAIS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-22', fin: '2026-12-23' }).catch((e) => e)
+    const err = await creerTransfert(db, ANAIS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-22', fin: '2026-12-23' }, DATE_DEMO).catch((e) => e)
     expect(err.statut).toBe(403)
-    await expect(creerTransfert(db, ANAIS, { deUserId: 'anais', versUserId: 'nicolas', debut: '2026-12-22', fin: '2026-12-23' })).resolves.toBeTruthy()
+    await expect(creerTransfert(db, ANAIS, { deUserId: 'anais', versUserId: 'nicolas', debut: '2026-12-22', fin: '2026-12-23' }, DATE_DEMO)).resolves.toBeTruthy()
   })
-  test('transfert : annulable par le titulaire ou l’admin, pas par un autre', async () => {
-    const t = await creerTransfert(db, NICOLAS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-26', fin: '2026-12-28' })
+  test('transfert : arrêté par le titulaire ou l’admin, pas par un autre', async () => {
+    const t = await creerTransfert(db, NICOLAS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-26', fin: '2026-12-28' }, DATE_DEMO)
     expect(await peutVoirContact(db, ANAIS, bernard, le('27'))).toBe(true)
-    const err = await annulerTransfert(db, ANAIS, t.id).catch((e) => e)
+    const err = await interrompreTransfert(db, ANAIS, t.id, DATE_DEMO).catch((e) => e)
     expect(err).toBeInstanceOf(ErreurMetier)
     expect(err.statut).toBe(403)
-    await annulerTransfert(db, NICOLAS, t.id)
+    await interrompreTransfert(db, NICOLAS, t.id, DATE_DEMO)
     expect(await peutVoirContact(db, ANAIS, bernard, le('27'))).toBe(false)
     expect(await peutVoirContact(db, NICOLAS, bernard, le('27'))).toBe(true)
-    const t2 = await creerTransfert(db, NICOLAS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-29', fin: '2026-12-30' })
-    await expect(annulerTransfert(db, BRUNO, t2.id)).resolves.toBeTruthy()
-    expect((await annulerTransfert(db, BRUNO, 'inconnu').catch((e) => e)).statut).toBe(404)
+    const t2 = await creerTransfert(db, NICOLAS, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-29', fin: '2026-12-30' }, DATE_DEMO)
+    await expect(interrompreTransfert(db, BRUNO, t2.id, DATE_DEMO)).resolves.toBeTruthy()
+    expect((await interrompreTransfert(db, BRUNO, 'inconnu', DATE_DEMO).catch((e) => e)).statut).toBe(404)
   })
   test('transfert : dates incohérentes ou vers soi-même refusés', async () => {
-    expect((await creerTransfert(db, BRUNO, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-20', fin: '2026-12-17' }).catch((e) => e)).statut).toBe(400)
-    expect((await creerTransfert(db, BRUNO, { deUserId: 'anais', versUserId: 'anais', debut: '2026-12-20', fin: '2026-12-21' }).catch((e) => e)).statut).toBe(400)
+    expect((await creerTransfert(db, BRUNO, { deUserId: 'nicolas', versUserId: 'anais', debut: '2026-12-20', fin: '2026-12-17' }, DATE_DEMO).catch((e) => e)).statut).toBe(400)
+    expect((await creerTransfert(db, BRUNO, { deUserId: 'anais', versUserId: 'anais', debut: '2026-12-20', fin: '2026-12-21' }, DATE_DEMO).catch((e) => e)).statut).toBe(400)
   })
 })
 

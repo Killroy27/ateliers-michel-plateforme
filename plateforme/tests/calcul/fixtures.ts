@@ -4,6 +4,7 @@ export const PARAMS: ParametresAtelier = {
   tauxHoraireCents: 5500, heuresParJour: 7, poseursParDefaut: 2, seuilTrajetMin: 45, coutKmCents: 65,
   forfaitDeplacementPoseurJourCents: 1250, repasParHeureCents: 200, energiePct: 3.5, majAccesPct: 15, majCentrePct: 10,
   majDeposePct: 25, acomptePct: 30, validiteJours: 30, relanceJours: [3], equipementCents: { aucun: 0, nacelle: 45000, echafaudage: 28000 },
+  habillageMlCents: 1800, placesVehicule: 2, grueCents: 140000, plafondMajorationPct: 30, surMesurePct: 15,
 }
 
 const g = (x: Partial<GammeCalcul> & Pick<GammeCalcul, 'ref' | 'categorie' | 'fournisseurId' | 'prixAchatM2Cents' | 'prixAchatMinCents' | 'coefMarge' | 'tempsPoseH' | 'largeurStdCm' | 'hauteurStdCm'>): GammeCalcul =>

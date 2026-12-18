@@ -28,3 +28,15 @@ export function tvaPourLigne(
   }
   return { taux: 0.1, code: 'TVA-RENO-STD-05' }
 }
+
+const CODE_RGE: Partial<Record<CategorieProduit, string>> = {
+  FENETRE: 'RGE-FEN-01', PORTE_FENETRE: 'RGE-FEN-01', BAIE: 'RGE-BAIE-02', PORTE_ENTREE: 'RGE-PORTE-03', VOLET: 'RGE-VOLET-04',
+}
+
+/** TVA choisie par le commercial : garde le code de l'indication si le taux concorde, sinon le code du taux choisi. */
+export function tvaChoisie(taux: 0.055 | 0.1 | 0.2, categorie: CategorieProduit, indication: ResultatTva): ResultatTva {
+  if (taux === indication.taux) return indication
+  if (taux === 0.2) return { taux, code: 'TVA-NEUF-AGENC-06' }
+  if (taux === 0.1) return { taux, code: 'TVA-RENO-STD-05' }
+  return { taux, code: CODE_RGE[categorie] ?? 'RGE-FEN-01' }
+}

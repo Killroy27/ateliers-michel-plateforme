@@ -194,6 +194,12 @@ async function main() {
   config({ path: '.env.local', quiet: true })
   const prisma = creerClient(process.env.DATABASE_URL ?? 'file:./prisma/dev.db')
   await seeder(prisma, new Date())
+  // Jeu élargi pour la démo (`--base` pour ne charger que le jeu des tests).
+  if (!process.argv.includes('--base')) {
+    const { seederEtendu } = await import('./seed-etendu')
+    const n = await seederEtendu(prisma, new Date())
+    console.log(`${n} contacts supplémentaires.`)
+  }
   await prisma.$disconnect()
   console.log('Données de démo chargées.')
 }

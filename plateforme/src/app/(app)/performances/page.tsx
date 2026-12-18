@@ -1,8 +1,7 @@
-import Link from 'next/link'
+/* Performances : fonctions `analytics`, `stats` et `scopeBar` de la maquette. Tous les indicateurs sont calculés par le serveur (`statistiques`). */
 import { redirect } from 'next/navigation'
-import { FiltreResponsable } from '@/components/FiltreResponsable'
-import { euros } from '@/components/releve/format'
-import { carte, puce } from '@/components/ui/styles'
+import { Aller } from '@/components/v9/equipe/performances'
+import { Box, Entete, fmt8, frDate, Icone, money, money2, Pair, Pied, plural8 } from '@/components/v9/ui'
 import { prisma } from '@/lib/db'
 import { statistiques } from '@/lib/equipe'
 import { getSession } from '@/lib/session'
@@ -14,59 +13,95 @@ export default async function Performances({ searchParams }: PageProps<'/perform
   if (!s) redirect('/connexion')
   const sp = await searchParams
   const periode = PERIODES.find((p) => String(p) === sp.p) ?? 30
-  const resp = typeof sp.resp === 'string' ? sp.resp : 'tous'
-  const responsableId = s.role === 'ADMIN' && resp !== 'tous' ? (resp === 'moi' ? s.userId : resp) : undefined
-  const st = await statistiques(prisma, s, periode, new Date(), responsableId)
-  const commerciaux = s.role === 'ADMIN' ? await prisma.utilisateur.findMany({ where: { atelierId: s.atelierId, role: 'COMMERCIAL' }, orderBy: { prenom: 'asc' } }) : []
-  const lien = (p: number) => `/performances?p=${p}${resp !== 'tous' ? `&resp=${resp}` : ''}`
+  const admin = s.role === 'ADMIN'
+  const equipe = admin ? await prisma.utilisateur.findMany({ where: { atelierId: s.atelierId } }) : []
+  const responsable = admin && typeof sp.responsable === 'string' && equipe.some((u) => u.id === sp.responsable) ? sp.responsable : undefined
+  const maintenant = new Date()
+  const st = await statistiques(prisma, s, periode, maintenant, responsable)
 
-  const cartes = [
-    { titre: 'Devis envoyés', valeur: String(st.devisEnvoyes) },
-    { titre: 'Taux de transformation', valeur: `${st.transformationPct} %`, detail: `${st.signes} signé(s) · ${st.refus} refus` },
-    { titre: 'Signé HT', valeur: euros(st.signeHtCents), accent: true },
-    { titre: 'En attente HT', valeur: euros(st.enAttenteHtCents) },
-    { titre: 'Montant moyen signé HT', valeur: st.signes ? euros(st.montantMoyenHtCents) : '—' },
-    { titre: 'Délai moyen de signature', valeur: st.delaiSignatureJours === null ? '—' : `${st.delaiSignatureJours.toLocaleString('fr-FR')} j` },
-    { titre: 'Temps moyen de création', valeur: st.creationMoyenneHeures === null ? '—' : `${st.creationMoyenneHeures.toLocaleString('fr-FR')} h`, detail: 'du relevé à la fiche validée' },
+  const lien = (p: { p?: number; responsable?: string | null }) => {
+    const q = new URLSearchParams()
+    const r = p.responsable === undefined ? responsable : p.responsable
+    if (r) q.set('responsable', r)
+    const per = p.p ?? periode
+    if (per !== 30) q.set('p', String(per))
+    const t = q.toString()
+    return t ? `/performances?${t}` : '/performances'
+  }
+  const dossiers = (filtre?: string) => {
+    const q = new URLSearchParams()
+    if (responsable) q.set('responsable', responsable)
+    if (filtre) q.set('filtre', filtre)
+    const t = q.toString()
+    return t ? `/dossiers?${t}` : '/dossiers'
+  }
+
+  const moi = equipe.find((u) => u.id === s.userId)
+  const portee = [
+    { id: null, t: 'Toute l’équipe' },
+    { id: s.userId, t: `Mes dossiers · ${moi?.prenom ?? ''}` },
+    ...equipe.filter((u) => u.id !== s.userId).sort((a, b) => a.prenom.localeCompare(b.prenom, 'fr')).map((u) => ({ id: u.id, t: u.prenom })),
+  ]
+
+  // `stats(ds)` : icônes `navIcons[j]` des écrans ciblés (2 → Dossiers, 5 → Performances).
+  const compteurs: [string, string, string, number, string][] = [
+    ['Devis envoyés', String(st.devisEnvoyes), 'Sur la période', 2, dossiers()],
+    ['Transformation', `${st.transformationPct} %`, `${plural8(st.signes, 'signé')} sur ${st.devisEnvoyes}`, 13, lien({})],
+    ['Signé HT', money(st.signeHtCents), 'Sur la période', 2, dossiers('signes')],
+    ['En attente HT', money(st.enAttenteHtCents), 'Envoyés et relancés', 2, dossiers('en_cours')],
   ]
   const p = st.parcours
-  const etapes = [
-    { libelle: 'Relevés avec devis', n: p.relevesAvecDevis }, { libelle: 'Devis envoyés', n: p.envoyes },
-    { libelle: 'Relancés', n: p.relances }, { libelle: 'Signés après relance', n: p.signesApresRelance },
+  const etapes: [string, number][] = [['Relevés avec devis', p.relevesAvecDevis], ['Devis envoyés', p.envoyes], ['Relancés', p.relances], ['Signés après relance', p.signesApresRelance]]
+  const f = st.fournisseur
+  const suivi: [string, string, string][] = [
+    ['Envois indicatifs', String(f.envoisIndicatifs), 'Devis envoyés avant confirmation.'],
+    ['Réponse moyenne', f.reponseMoyenneJours === null ? '— j' : `${fmt8(f.reponseMoyenneJours)} j`, 'Jours entre demande et réponse.'],
+    ['Versions révisées', f.versionsReviseesPct === null ? '—' : `${fmt8(f.versionsReviseesPct)} %`, 'Part des confirmations qui dépassent un seuil.'],
+    ['Montant absorbé HT', money2(f.montantAbsorbeHtCents), 'Surcoût conservé par l’entreprise.'],
+    ['Produits préférés', f.produitsPreferesPct === null ? '—' : `${fmt8(f.produitsPreferesPct)} %`, 'Part correspondant au premier choix actuel.'],
   ]
-  const max = Math.max(1, ...etapes.map((e) => e.n))
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold">Performances</h1>
-          <p className="text-sm text-gris">Devis envoyés sur les {periode} derniers jours{s.role === 'ADMIN' ? '' : ' · votre portefeuille'}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {PERIODES.map((x) => <Link key={x} href={lien(x)} className={puce(x === periode)}>{x} jours</Link>)}
-          {s.role === 'ADMIN' && <FiltreResponsable options={commerciaux.map((c) => ({ id: c.id, prenom: c.prenom }))} />}
-        </div>
+    <>
+      <Entete titre="Performances" sousTitre="Activité du portefeuille sélectionné." date={frDate(maintenant)} />
+      {admin && (
+        <div className="scope6"><small>Responsable actuel</small><div className="tabs">
+          {portee.map((c) => <Aller key={c.t} href={lien({ responsable: c.id })} className={(responsable ?? null) === c.id ? 'chosen' : ''}>{c.t}</Aller>)}
+        </div></div>
+      )}
+      <div className="tabs">
+        {PERIODES.map((t) => <Aller key={t} href={lien({ p: t })} className={periode === t ? 'chosen' : ''}>{t} jours</Aller>)}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cartes.map((c) => (
-          <div key={c.titre} className={carte}>
-            <p className="text-xs font-semibold text-gris">{c.titre}</p>
-            <p className={`mt-1 text-2xl font-semibold ${c.accent ? 'text-accent' : ''}`}>{c.valeur}</p>
-            {c.detail && <p className="mt-1 text-xs text-gris">{c.detail}</p>}
-          </div>
+      <div className="stats">
+        {compteurs.map(([n, v, t, j, href]) => (
+          <Aller key={n} href={href}><span className="flex"><Icone i={j} z={16} />{n}</span><strong>{v}</strong><small>{t}</small></Aller>
         ))}
       </div>
-      <section className={`${carte} space-y-3`}>
-        <h2 className="text-lg font-semibold">Parcours commercial</h2>
-        {etapes.map((e) => (
-          <div key={e.libelle} className="grid grid-cols-[12rem_1fr_3rem] items-center gap-3 text-sm">
-            <span>{e.libelle}</span>
-            <div className="h-3 rounded-full bg-fond"><div className="h-3 rounded-full bg-accent" style={{ width: `${(e.n / max) * 100}%` }} /></div>
-            <span className="text-right font-semibold">{e.n}</span>
-          </div>
-        ))}
-      </section>
-    </div>
+      <p>Devis envoyés par rapport aux {periode} jours précédents · {st.evolutionEnvois.toLocaleString('fr-FR', { signDisplay: 'always' })}</p>
+      <div className="grid">
+        <Box>
+          <h2>Parcours commercial</h2>
+          {etapes.map(([t, n], i) => (
+            <div className="part" key={t}>
+              <Pair a={t} b={`${n}${i && etapes[i - 1][1] ? ` · ${fmt8((100 * n) / etapes[i - 1][1])} %` : ''}`} />
+              <div className="bargraph"><div style={{ width: `${(100 * n) / (etapes[0][1] || 1)}%` }} /></div>
+            </div>
+          ))}
+          <small>Les signatures directes sont comptées dans le taux de transformation global.</small>
+          <p>Temps moyen de création · {st.creationMoyenneMinutes === null ? '—' : fmt8(st.creationMoyenneMinutes)} min (contre 75 min à la main)</p>
+          <Pair a="Montant moyen HT" b={st.montantMoyenEnvoyeHtCents === null ? '—' : money2(st.montantMoyenEnvoyeHtCents)} />
+          <Pair a="Délai de signature" b={st.delaiSignatureJours === null ? '— j' : `${fmt8(st.delaiSignatureJours)} j`} />
+          <Pair a="Refus" b={st.motifsRefus.join(', ') || '—'} />
+          <Pair a="Expirés" b={st.expires} />
+        </Box>
+        <Box>
+          <h2>Suivi fournisseur</h2>
+          {suivi.map(([t, v, a]) => (
+            <details className="part" key={t}><summary>{t} ⓘ · <b>{v}</b></summary><p>{a}</p></details>
+          ))}
+        </Box>
+      </div>
+      <Pied date={frDate(maintenant)} />
+    </>
   )
 }

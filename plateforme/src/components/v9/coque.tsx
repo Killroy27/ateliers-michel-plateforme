@@ -25,6 +25,8 @@ interface Coque {
   /** Points d'extension posés par les écrans (panneau dossier, fiche visite, nouveau contact, planification). */
   actions: ActionsGlobales
   enregistrer: (a: Partial<ActionsGlobales>) => void
+  /** `brief()` : rappels du matin. */
+  brief: () => void
 }
 export interface ActionsGlobales {
   /** `detail(j)` : panneau dossier (drawer8). Écran dossier. */
@@ -115,7 +117,7 @@ export function CoqueV9({ utilisateur, badges, deconnexion, nouveauReleve, child
   const releve = () => { void nouveauReleve(new FormData()) }
 
   return (
-    <Ctx.Provider value={{ toast, ouvrir, fermer, rafraichir, utilisateur, actions, enregistrer }}>
+    <Ctx.Provider value={{ toast, ouvrir, fermer, rafraichir, utilisateur, actions, enregistrer, brief }}>
       <aside id="side" className={menuOuvert ? 'open' : ''}>
         <img src="/logo-v9.svg" alt="Ateliers Michel" />
         <nav id="nav">
@@ -181,7 +183,7 @@ function Recherche() {
       <input id="query" autoFocus placeholder="Client, ville, numéro…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div id="results">
         {res && (res.length ? res.map((r, k) => (
-          <button key={k} type="button" className="visit" onClick={() => actions.ouvrirDossier(r.contactId)}>
+          <button key={k} type="button" className="visit" onClick={() => (r.type === 'client' ? actions.ouvrirVisite : actions.ouvrirDossier)(r.contactId)}>
             <div className="grow"><b>{r.libelle}</b><small>{r.detail}</small></div><Icone i={8} />
           </button>
         )) : 'Aucun résultat')}
