@@ -74,8 +74,10 @@ describe('fuseau horaire', () => {
     const env: Record<string, string | undefined> = {}
     fuseauParDefaut(env)
     expect(env.TZ).toBe('Europe/Paris')
-    const autre: Record<string, string | undefined> = { TZ: 'UTC' }
+    // Vercel (Lambda) impose TZ=:UTC : ce n'est pas un choix de l'atelier.
+    for (const tz of [':UTC', 'UTC']) { const e: Record<string, string | undefined> = { TZ: tz }; fuseauParDefaut(e); expect(e.TZ).toBe('Europe/Paris') }
+    const autre: Record<string, string | undefined> = { TZ: 'America/Martinique' }
     fuseauParDefaut(autre)
-    expect(autre.TZ).toBe('UTC')
+    expect(autre.TZ).toBe('America/Martinique')
   })
 })
