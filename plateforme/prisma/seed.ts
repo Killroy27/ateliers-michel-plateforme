@@ -188,29 +188,31 @@ export async function seeder(prisma: PrismaClient, aujourdHui: Date = new Date()
   } })
 }
 
-async function main() {
-  const { creerClient } = await import('../src/lib/db')
-  const { config } = await import('dotenv')
-  config({ path: '.env.local', quiet: true })
-  const { configBase } = await import('../src/lib/db')
-  const prisma = creerClient(configBase(process.env))
+/** Jeu de démo complet : base, contacts élargis, devis chiffrés par le moteur, mots de passe. */
+export async function chargerDemo(prisma: PrismaClient, motDePasse: string | undefined, complet = true): Promise<void> {
   await seeder(prisma, new Date())
-  // Jeu élargi pour la démo (`--base` pour ne charger que le jeu des tests).
-  if (!process.argv.includes('--base')) {
+  if (complet) {
     const { seederEtendu, chiffrerDevisDemo } = await import('./seed-etendu')
     const n = await seederEtendu(prisma, new Date())
     console.log(`${n} contacts supplémentaires.`)
     console.log(`${await chiffrerDevisDemo(prisma)} devis chiffrés par le moteur.`)
   }
-  // Mots de passe des comptes : lus dans .env.local (jamais dans le code).
-  const mdp = process.env.DEMO_MOT_DE_PASSE
-  if (mdp) {
+  // Mots de passe des comptes : lus dans l'environnement (jamais dans le code).
+  if (motDePasse) {
     const { definirMotDePasse } = await import('../src/lib/auth')
-    for (const u of await prisma.utilisateur.findMany()) await definirMotDePasse(prisma, u.id, mdp)
+    for (const u of await prisma.utilisateur.findMany()) await definirMotDePasse(prisma, u.id, motDePasse)
     console.log('Mots de passe des comptes définis (DEMO_MOT_DE_PASSE).')
   } else {
-    console.warn('DEMO_MOT_DE_PASSE absent de .env.local : aucun compte ne pourra se connecter.')
+    console.warn('DEMO_MOT_DE_PASSE absent : aucun compte ne pourra se connecter.')
   }
+}
+
+async function main() {
+  const { creerClient, configBase } = await import('../src/lib/db')
+  const { config } = await import('dotenv')
+  config({ path: '.env.local', quiet: true })
+  const prisma = creerClient(configBase(process.env))
+  await chargerDemo(prisma, process.env.DEMO_MOT_DE_PASSE, !process.argv.includes('--base'))
   await prisma.$disconnect()
   console.log('Données de démo chargées.')
 }

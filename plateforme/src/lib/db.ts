@@ -6,8 +6,11 @@ import { PrismaClient } from '@/generated/prisma/client'
 export type ConfigBase = { type: 'libsql'; url: string; jeton?: string } | { type: 'sqlite'; url: string }
 
 export function configBase(env: Record<string, string | undefined>): ConfigBase {
-  const distante = env.TURSO_DATABASE_URL?.trim() || (/^(libsql|https?|wss?):\/\//.test(env.DATABASE_URL ?? '') ? env.DATABASE_URL!.trim() : '')
-  if (distante) return { type: 'libsql', url: distante, ...(env.TURSO_AUTH_TOKEN?.trim() ? { jeton: env.TURSO_AUTH_TOKEN.trim() } : {}) }
+  // L'intégration Vercel peut préfixer les noms (ex. ATELIER_MICHEL_TURSO_DATABASE_URL).
+  const cleUrl = 'TURSO_DATABASE_URL' in env ? 'TURSO_DATABASE_URL' : Object.keys(env).find((k) => k.endsWith('_TURSO_DATABASE_URL') && env[k]?.trim())
+  const jeton = cleUrl ? env[cleUrl.replace(/DATABASE_URL$/, 'AUTH_TOKEN')]?.trim() : undefined
+  const distante = (cleUrl && env[cleUrl]?.trim()) || (/^(libsql|https?|wss?):\/\//.test(env.DATABASE_URL ?? '') ? env.DATABASE_URL!.trim() : '')
+  if (distante) return { type: 'libsql', url: distante, ...(jeton ? { jeton } : {}) }
   return { type: 'sqlite', url: env.DATABASE_URL?.trim() || 'file:./prisma/dev.db' }
 }
 

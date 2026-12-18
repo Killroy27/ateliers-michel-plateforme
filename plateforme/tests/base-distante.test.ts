@@ -34,3 +34,33 @@ describe('migrations sur une base libSQL', () => {
     await prisma.$disconnect()
   })
 })
+
+describe('variables Turso créées par Vercel', () => {
+  test('noms préfixés par l’intégration (ex. ATELIER_MICHEL_TURSO_*) reconnus', () => {
+    expect(configBase({ ATELIER_MICHEL_TURSO_DATABASE_URL: 'libsql://am.turso.io', ATELIER_MICHEL_TURSO_AUTH_TOKEN: 'j' }))
+      .toEqual({ type: 'libsql', url: 'libsql://am.turso.io', jeton: 'j' })
+  })
+})
+
+describe('préparation de la base au build', () => {
+  test('base vide : tables et données de démo ; ensuite, plus jamais écrasée', async () => {
+    const { preparerBase } = await import('../scripts/preparer-base')
+    const url = `file:${path.join(mkdtempSync(path.join(tmpdir(), 'prep-')), 'base.db').replace(/\\/g, '/')}`
+    const env = { TURSO_DATABASE_URL: url, DEMO_MOT_DE_PASSE: 'Mot-de-passe-demo-1' }
+    const r1 = await preparerBase(env)
+    expect(r1.donnees).toBe('chargees')
+    const prisma = creerClient(configBase(env))
+    expect(await prisma.utilisateur.count({ where: { motDePasseHash: { not: null } } })).toBe(3)
+    expect(await prisma.devis.count()).toBeGreaterThan(20)
+    await prisma.contact.updateMany({ data: { origine: 'modifié pendant la démo' } })
+    const r2 = await preparerBase(env)
+    expect(r2).toEqual({ migrations: [], donnees: 'conservees' })
+    expect(await prisma.contact.count({ where: { origine: 'modifié pendant la démo' } })).toBeGreaterThan(0)
+    await prisma.$disconnect()
+  }, 120000)
+
+  test('en local (SQLite fichier) : ne touche à rien', async () => {
+    const { preparerBase } = await import('../scripts/preparer-base')
+    expect(await preparerBase({ DATABASE_URL: 'file:./prisma/inexistante.db' })).toEqual({ migrations: [], donnees: 'local' })
+  })
+})
